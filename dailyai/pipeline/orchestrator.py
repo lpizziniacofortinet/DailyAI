@@ -364,6 +364,24 @@ class PipelineOrchestrator:
             },
         }
 
+    def _dry_run_webhook_outcomes(self) -> List[ChannelDeliveryOutcome]:
+        """Record enabled webhook channels as SKIPPED without contacting them."""
+        outcomes = []
+        for service in DeliveryFactory.get_enabled_services(self.settings):
+            outcomes.append(
+                ChannelDeliveryOutcome(
+                    channel=_resolve_webhook_channel_name(service),
+                    enabled=True,
+                    attempted=False,
+                    status="SKIPPED",
+                    error="dry run",
+                    completed_at=self._now(),
+                )
+            )
+        if outcomes:
+            logger.info(f"Dry run: skipped {len(outcomes)} webhook channel(s).")
+        return outcomes
+
     def _run_webhooks_sync(self, data: Dict[str, Any]) -> List[ChannelDeliveryOutcome]:
         """Run async webhook distribution to completion, whether or not an event loop is active."""
         try:
@@ -594,7 +612,11 @@ class PipelineOrchestrator:
                 elapsed = round(time.monotonic() - start_mono, 3)
                 payload = self._build_webhook_payload(newsletter, run_id, elapsed, domain_breakdown)
                 try:
-                    webhook_outcomes = self._run_webhooks_sync(payload)
+                    webhook_outcomes = (
+                        self._dry_run_webhook_outcomes()
+                        if self.settings.dry_run
+                        else self._run_webhooks_sync(payload)
+                    )
                     delivery_outcomes.extend(webhook_outcomes)
                     for outcome in webhook_outcomes:
                         if outcome.status == "FAILED" and outcome.error:
@@ -723,7 +745,11 @@ class PipelineOrchestrator:
                 elapsed = round(time.monotonic() - start_mono, 3)
                 payload = self._build_webhook_payload(newsletter, run_id, elapsed, domain_breakdown)
                 try:
-                    webhook_outcomes = await distribute_results(payload, settings=self.settings)
+                    webhook_outcomes = (
+                        self._dry_run_webhook_outcomes()
+                        if self.settings.dry_run
+                        else await distribute_results(payload, settings=self.settings)
+                    )
                     delivery_outcomes.extend(webhook_outcomes)
                     for outcome in webhook_outcomes:
                         if outcome.status == "FAILED" and outcome.error:

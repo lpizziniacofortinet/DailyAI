@@ -47,3 +47,13 @@ def test_llm_factory(test_settings):
     """Verify LLM factory returns MockLLMClient when configured."""
     client = get_llm_client(test_settings)
     assert isinstance(client, MockLLMClient)
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_missing_api_key_fails_instead_of_silently_using_mock(provider):
+    """A real run must never publish mock content because a key is missing."""
+    from dailyai.config import Settings
+
+    settings = Settings(_env_file=None, llm_provider=provider, gemini_api_key=None, openai_api_key=None)
+    with pytest.raises(ValueError, match="API_KEY is not set"):
+        get_llm_client(settings)

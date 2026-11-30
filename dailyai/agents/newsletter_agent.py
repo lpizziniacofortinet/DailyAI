@@ -171,6 +171,19 @@ Requirements:
         channel_outcomes: List[ChannelDeliveryOutcome] = []
         for channel in self.delivery_channels:
             channel_name = self._resolve_channel_name(channel)
+            if isinstance(channel, SMTPEmailDelivery) and self.settings.dry_run:
+                self.logger.info(f"Dry run: not sending email for '{newsletter.title}'.")
+                channel_outcomes.append(
+                    ChannelDeliveryOutcome(
+                        channel=channel_name,
+                        enabled=channel.settings.email_enabled,
+                        attempted=False,
+                        status="SKIPPED",
+                        error="dry run",
+                        completed_at=datetime.now(timezone.utc),
+                    )
+                )
+                continue
             if isinstance(channel, SMTPEmailDelivery) and not channel.settings.email_enabled:
                 self.logger.info(
                     f"Email delivery disabled (EMAIL_ENABLED=False). Skipping SMTP channel for '{newsletter.title}'."

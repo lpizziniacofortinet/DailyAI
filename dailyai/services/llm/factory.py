@@ -14,7 +14,10 @@ logger = get_logger("llm.factory")
 def get_llm_client(settings: Optional[Settings] = None) -> BaseLLMClient:
     """Instantiate and return LLM client based on configuration.
 
-    Falls back gracefully if API keys are missing or invalid.
+    A missing API key is a configuration error, not a reason to switch to the
+    mock: silently falling back would publish synthetic demo content as if it
+    were a real briefing. Use ``LLM_PROVIDER=mock`` (or ``dailyai preview``) for
+    offline runs.
     """
     cfg = settings or get_settings()
     provider = cfg.llm_provider.lower()
@@ -25,8 +28,10 @@ def get_llm_client(settings: Optional[Settings] = None) -> BaseLLMClient:
     if provider == "gemini":
         gemini_key = cfg.gemini_api_key.get_secret_value() if cfg.gemini_api_key else None
         if not gemini_key:
-            logger.warning("No GEMINI_API_KEY provided in configuration. Falling back to MockLLMClient.")
-            return MockLLMClient()
+            raise ValueError(
+                "LLM_PROVIDER=gemini but GEMINI_API_KEY is not set. "
+                "Set the key, or use LLM_PROVIDER=mock / `dailyai preview` for an offline demo."
+            )
         return GeminiLLMClient(
             api_key=gemini_key,
             model_name=cfg.gemini_model,
@@ -35,13 +40,14 @@ def get_llm_client(settings: Optional[Settings] = None) -> BaseLLMClient:
     if provider == "openai":
         openai_key = cfg.openai_api_key.get_secret_value() if cfg.openai_api_key else None
         if not openai_key:
-            logger.warning("No OPENAI_API_KEY provided in configuration. Falling back to MockLLMClient.")
-            return MockLLMClient()
+            raise ValueError(
+                "LLM_PROVIDER=openai but OPENAI_API_KEY is not set. "
+                "Set the key, or use LLM_PROVIDER=mock / `dailyai preview` for an offline demo."
+            )
         return OpenAILLMClient(
             api_key=openai_key,
             model_name=cfg.openai_model,
             base_url=cfg.openai_base_url,
         )
 
-    logger.warning(f"Unknown LLM provider '{provider}', falling back to MockLLMClient.")
-    return MockLLMClient()
+    raise ValueError(f"Unknown LLM provider '{provider}' (expected gemini, openai or mock).")

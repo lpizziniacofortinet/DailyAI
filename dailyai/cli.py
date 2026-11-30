@@ -66,6 +66,9 @@ def run_command(
         base_cfg["email_enabled"] = email
     if dry_run:
         base_cfg["dry_run"] = True
+    # The preview must never reach real recipients or webhooks, whatever .env says.
+    for channel in ("discord", "slack", "teams"):
+        base_cfg[f"enable_{channel}_delivery"] = False
 
     settings = Settings(**base_cfg)
     reset_settings(settings)
@@ -108,10 +111,45 @@ def run_command(
         f"[bold]Artifacts Archived:[/bold] {settings.output_dir.resolve()}"
     )
     console.print(Panel(stats_panel, title="Run Statistics", border_style="green" if report.is_success else "red"))
+    _print_agent_decisions(report)
 
     if newsletter:
         console.print(f"\n[bold green]✓ Newsletter Generated:[/bold green] {newsletter.title}")
         console.print(f"HTML Preview: [link=file://{settings.output_dir.resolve()}/latest.html]{settings.output_dir.resolve()}/latest.html[/link]")
+
+
+def _print_agent_decisions(report) -> None:
+    """Show what each agent let through or stopped, and why."""
+    stopped = list(report.quarantined_items or [])
+    table = Table(
+        title=f"Agent decisions: {report.drafts_collected + len([i for i in stopped if i.get('stage') == 'research'])} "
+        f"candidates -> {report.articles_verified} approved, {len(stopped)} stopped",
+        header_style="bold magenta",
+        show_lines=True,
+    )
+    table.add_column("Stopped by", style="yellow", no_wrap=True)
+    table.add_column("Item", style="white", max_width=48)
+    table.add_column("Why", style="red", max_width=70)
+    labels = {"research": "Research agent", "fact_check": "Fact-check agent"}
+    for item in stopped:
+        table.add_row(
+            labels.get(item.get("stage", ""), item.get("stage", "?")),
+            item.get("title", ""),
+            f"[bold]{item.get('status', '')}[/bold]: {item.get('reason', '')}",
+        )
+    if stopped:
+        console.print(table)
+    else:
+        console.print(f"[green]Agent decisions:[/green] all {report.articles_verified} candidates approved.")
+
+    usage = report.llm_usage
+    approx = "~" if usage.tokens_estimated else ""
+    cost = f" | est. ${usage.estimated_cost_usd:.4f}" if usage.estimated_cost_usd is not None else ""
+    per_stage = ", ".join(f"{stage}: {u.calls}" for stage, u in report.llm_usage_by_stage.items())
+    console.print(
+        f"[cyan]LLM usage:[/cyan] {usage.calls} calls ({per_stage}) | "
+        f"{approx}{usage.input_tokens:,} in / {approx}{usage.output_tokens:,} out tokens{cost}"
+    )
 
 
 @cli.command("schedule")
@@ -205,6 +243,9 @@ def preview_command():
     base_cfg["enable_rss_feeds"] = False
     base_cfg["email_enabled"] = False
     base_cfg["dry_run"] = True
+    # The preview must never reach real recipients or webhooks, whatever .env says.
+    for channel in ("discord", "slack", "teams"):
+        base_cfg[f"enable_{channel}_delivery"] = False
 
     settings = Settings(**base_cfg)
     reset_settings(settings)
@@ -216,6 +257,7 @@ def preview_command():
     if newsletter:
         console.print(Panel(newsletter.text_content, title="Plain Text Email Preview", border_style="blue"))
         console.print(f"\n[green]HTML Preview generated at:[/green] {settings.output_dir.resolve()}/latest.html")
+    _print_agent_decisions(report)
 
 
 @cli.command("reset-cache")

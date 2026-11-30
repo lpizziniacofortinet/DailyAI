@@ -79,6 +79,11 @@ class ArticleDraft(BaseModel):
         default_factory=list,
         description="Instruction-like phrases detected in third-party content (set deterministically, not by the LLM)",
     )
+    synthesis_degraded: bool = Field(
+        default=False,
+        description="True when LLM synthesis failed and the draft was built directly from the raw item",
+    )
+    degradation_reason: Optional[str] = Field(default=None, description="Why synthesis was degraded")
 
     relevance_score: float = Field(default=0.8, ge=0.0, le=1.0, description="Estimated domain relevance")
     entities_mentioned: List[str] = Field(default_factory=list, description="Key entities (companies, models, orgs)")

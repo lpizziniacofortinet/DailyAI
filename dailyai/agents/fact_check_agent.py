@@ -13,6 +13,7 @@ from dailyai.models.fact_check import (
 )
 from dailyai.services.llm.base import BaseLLMClient
 from dailyai.services.llm.factory import get_llm_client
+from dailyai.services.llm.usage import LLMBudgetExceededError
 from dailyai.services.search.base import BaseSearchEngine
 from dailyai.services.search.factory import get_search_engine
 from dailyai.temporal import (
@@ -139,7 +140,23 @@ class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
                 cross_check_sources=[],
             )
 
-        # 3. Identifier format gate: a malformed CVE ID is a fabricated or garbled identifier.
+        # 3. Degraded research output: the draft is raw source text, not an analysed summary.
+        if draft.synthesis_degraded and self.settings.fact_check_strict_mode:
+            return VerificationResult(
+                status=VerificationStatus.INSUFFICIENT_EVIDENCE,
+                confidence_score=0.0,
+                claims_checked=[],
+                hallucinations_detected=[],
+                technical_terms_verified=[],
+                rejection_reason=(
+                    "Research synthesis failed for this item, so the draft is unanalysed raw text "
+                    f"({draft.degradation_reason or 'no reason recorded'}). Not approved in strict mode."
+                ),
+                quality_score=0.0,
+                cross_check_sources=[],
+            )
+
+        # 4. Identifier format gate: a malformed CVE ID is a fabricated or garbled identifier.
         malformed_cves = [c for c in draft.cve_identifiers if not CVE_REGEX.fullmatch(c.strip())]
         if malformed_cves and self.settings.fact_check_strict_mode:
             return VerificationResult(
@@ -230,6 +247,18 @@ EVALUATION CRITERIA:
                 verification.standards_validation_notes = tech_notes["standards"]
             return verification
 
+        except LLMBudgetExceededError as e:
+            self.logger.warning("LLM budget exhausted before verifying '%s'; not approved.", draft.title)
+            return VerificationResult(
+                status=VerificationStatus.INSUFFICIENT_EVIDENCE,
+                confidence_score=0.0,
+                claims_checked=[],
+                hallucinations_detected=[],
+                technical_terms_verified=[],
+                rejection_reason=f"Not verified: {e}. Unverified drafts are never approved.",
+                quality_score=0.0,
+                cross_check_sources=[],
+            )
         except Exception as e:
             self.logger.warning(
                 "Verification provider failed for '%s'; refusing automatic approval: %s",
@@ -277,6 +306,8 @@ EVALUATION CRITERIA:
             caveats.append("Caveat: Publication date is unverified (date_unverified).")
         if verification.hallucinations_detected:
             caveats.extend([f"Caveat: {h}" for h in verification.hallucinations_detected])
+        if draft.synthesis_degraded:
+            caveats.append("Caveat: automated summary unavailable; text is taken directly from the source.")
         if draft.injection_markers:
             caveats.append(
                 "Caveat: source text contains instruction-like phrases "

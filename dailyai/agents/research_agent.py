@@ -13,6 +13,7 @@ from dailyai.config import Settings, get_settings
 from dailyai.models.article import ArticleDraft, DomainType, RawSourceItem
 from dailyai.services.llm.base import BaseLLMClient
 from dailyai.services.llm.factory import get_llm_client
+from dailyai.services.llm.usage import LLMBudgetExceededError
 from dailyai.services.search.base import BaseSearchEngine
 from dailyai.services.search.factory import get_search_engine
 from dailyai.services.search.rss import RSSFeedAggregator
@@ -283,9 +284,14 @@ YOUR OBJECTIVES:
                 draft.published_date = raw_item.published_at.split()[0]
 
             return draft
+        except LLMBudgetExceededError:
+            # Terminal: no further LLM work is possible in this run. Never disguise it as a draft.
+            raise
         except Exception as e:
-            self.logger.warning(f"LLM synthesis failed for item '{raw_item.title}': {e}")
-            # Resilient fallback: build basic draft directly from raw item without failing
+            reason = f"LLM synthesis failed ({type(e).__name__}): {str(e)[:200]}"
+            self.logger.warning(f"{reason} for item '{raw_item.title}'; building a degraded draft from the raw item.")
+            self._run_warnings.append(f"Degraded draft for '{raw_item.title}': {reason}")
+            # Explicitly degraded fallback: raw title/snippet only, flagged for the fact-check policy.
             return ArticleDraft(
                 id=f"draft-{uuid.uuid4().hex[:8]}",
                 domain=raw_item.domain,
@@ -305,6 +311,8 @@ YOUR OBJECTIVES:
                 event_date=raw_item.event_date,
                 date_unverified=raw_item.date_unverified,
                 injection_markers=list(raw_item.injection_markers),
+                synthesis_degraded=True,
+                degradation_reason=reason,
                 relevance_score=0.75,
             )
 
@@ -334,5 +342,6 @@ YOUR OBJECTIVES:
 
         self._run_metadata["quarantined_count"] = str(len(self.last_quarantined_items))
         self._run_metadata["date_unverified_count"] = str(sum(1 for d in all_drafts if d.date_unverified))
+        self._run_metadata["degraded_draft_count"] = str(sum(1 for d in all_drafts if d.synthesis_degraded))
         self.logger.info(f"Agent 1 produced a total of {len(all_drafts)} research drafts.")
         return all_drafts

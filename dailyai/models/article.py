@@ -44,6 +44,10 @@ class RawSourceItem(BaseModel):
     updated_at: Optional[str] = Field(default=None, description="Reported last-updated timestamp string")
     event_date: Optional[str] = Field(default=None, description="Reported event date string, distinct from publication date")
     date_unverified: bool = Field(default=False, description="True when publication date could not be verified")
+    injection_markers: List[str] = Field(
+        default_factory=list,
+        description="Instruction-like phrases detected in third-party content (set deterministically, not by the LLM)",
+    )
     domain: DomainType = Field(..., description="Target technology domain")
     raw_metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional crawler metadata")
 
@@ -71,7 +75,11 @@ class ArticleDraft(BaseModel):
     updated_date: Optional[str] = Field(default=None, description="Last-updated date if distinct from publication date")
     event_date: Optional[str] = Field(default=None, description="Event date if distinct from publication date")
     date_unverified: bool = Field(default=False, description="True when publication date could not be verified")
-    
+    injection_markers: List[str] = Field(
+        default_factory=list,
+        description="Instruction-like phrases detected in third-party content (set deterministically, not by the LLM)",
+    )
+
     relevance_score: float = Field(default=0.8, ge=0.0, le=1.0, description="Estimated domain relevance")
     entities_mentioned: List[str] = Field(default_factory=list, description="Key entities (companies, models, orgs)")
     cve_identifiers: List[str] = Field(default_factory=list, description="CVE IDs if cybersecurity related")

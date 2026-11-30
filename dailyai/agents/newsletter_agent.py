@@ -21,6 +21,7 @@ from dailyai.services.delivery.file_export import FileExportDelivery
 from dailyai.services.delivery.mock import MockDeliveryChannel
 from dailyai.services.llm.base import BaseLLMClient
 from dailyai.services.llm.factory import get_llm_client
+from dailyai.untrusted import UNTRUSTED_CONTENT_POLICY, wrap_untrusted
 from dailyai.services.storage.base import BaseDeduplicationStore
 from dailyai.services.storage.sqlite import SQLiteDeduplicationStore
 from dailyai.templates import get_template_environment
@@ -65,7 +66,7 @@ class NewsletterAgent(BaseAgent[List[VerifiedArticle], Newsletter]):
 Create a compelling, professional, concise email subject line for today's tech intelligence brief.
 Date: {date_str}
 Top Stories:
-{chr(10).join('- ' + h for h in top_headlines)}
+{wrap_untrusted(chr(10).join('- ' + h for h in top_headlines), label="headlines")}
 
 Requirements:
 - Prefix: None (prefix is handled separately)
@@ -76,7 +77,7 @@ Requirements:
         try:
             generated = self.llm.generate_text(
                 prompt=prompt,
-                system_instruction="Output ONLY the raw subject line text without quotes.",
+                system_instruction="Output ONLY the raw subject line text without quotes.\n\n" + UNTRUSTED_CONTENT_POLICY,
                 temperature=0.2,
             ).strip().strip('"').strip("'")
             return f"{self.settings.email_subject_prefix} {generated}"

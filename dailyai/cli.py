@@ -143,6 +143,20 @@ def schedule_command(cron: Optional[str], interval: Optional[int]):
     scheduler.start_blocking()
 
 
+def _format_usage(usage) -> str:
+    if not usage:
+        return "-"
+    tokens = int(usage.get("input_tokens", 0)) + int(usage.get("output_tokens", 0))
+    approx = "~" if usage.get("tokens_estimated") else ""
+    return f"{usage.get('calls', 0)} / {approx}{tokens:,}"
+
+
+def _format_cost(usage) -> str:
+    if not usage or usage.get("estimated_cost_usd") is None:
+        return "-"
+    return f"${usage['estimated_cost_usd']:.4f}"
+
+
 @cli.command("history")
 @click.option("--limit", type=int, default=5, help="Number of past runs to display")
 def history_command(limit: int):
@@ -162,6 +176,8 @@ def history_command(limit: int):
     table.add_column("Drafts", justify="right")
     table.add_column("Verified", justify="right", style="green")
     table.add_column("Published", justify="right", style="bold green")
+    table.add_column("LLM calls / tokens", justify="right", style="cyan")
+    table.add_column("Est. cost", justify="right")
     table.add_column("Status", style="magenta")
 
     for r in runs:
@@ -172,6 +188,8 @@ def history_command(limit: int):
             str(r.get("drafts_collected", 0)),
             str(r.get("articles_verified", 0)),
             str(r.get("articles_published", 0)),
+            _format_usage(r.get("llm_usage")),
+            _format_cost(r.get("llm_usage")),
             r.get("delivery_status", "UNKNOWN"),
         )
 

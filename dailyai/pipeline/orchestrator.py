@@ -33,6 +33,7 @@ from dailyai.services.delivery import (
     SlackDeliveryService,
     TeamsDeliveryService,
 )
+from dailyai.services.llm.usage import UsageMeter
 from dailyai.services.storage.base import BaseDeduplicationStore
 from dailyai.services.storage.sqlite import SQLiteDeduplicationStore
 from dailyai.temporal import Clock, utc_now
@@ -238,6 +239,20 @@ class PipelineOrchestrator:
         self.agent3 = newsletter_agent or NewsletterAgent(
             settings=self.settings, storage=self.storage
         )
+        self.usage_meter = self._new_usage_meter()
+
+    def _new_usage_meter(self) -> UsageMeter:
+        """Create a fresh per-run meter and share it with every agent's LLM client."""
+        meter = UsageMeter(
+            max_calls=self.settings.llm_max_calls_per_run,
+            input_cost_per_million=self.settings.llm_input_cost_per_million_tokens,
+            output_cost_per_million=self.settings.llm_output_cost_per_million_tokens,
+        )
+        for agent in (self.agent1, self.agent2, self.agent3):
+            llm = getattr(agent, "llm", None)
+            if llm is not None and hasattr(llm, "meter"):
+                llm.meter = meter
+        return meter
 
     def _execute_stage(
         self,
@@ -255,6 +270,7 @@ class PipelineOrchestrator:
         stage_start_mono = time.monotonic()
         items_in = len(input_data) if isinstance(input_data, (list, tuple, dict)) else (0 if input_data is None else 1)
 
+        self.usage_meter.stage = stage_name
         try:
             result = agent.execute(input_data)
         except Exception as exc:
@@ -425,6 +441,8 @@ class PipelineOrchestrator:
             report_persisted=True,
             errors=list(errors),
             newsletter_id=newsletter.id if newsletter else None,
+            llm_usage=self.usage_meter.total(),
+            llm_usage_by_stage=self.usage_meter.by_stage(),
         )
 
         try:
@@ -450,12 +468,20 @@ class PipelineOrchestrator:
             f"Cyber={domain_breakdown[DomainType.CYBERSECURITY]}, "
             f"V2X={domain_breakdown[DomainType.V2X]}"
         )
+        usage = report.llm_usage
+        cost = f", est. ${usage.estimated_cost_usd:.4f}" if usage.estimated_cost_usd is not None else ""
+        approx = "~" if usage.tokens_estimated else ""
+        logger.info(
+            f"LLM usage: {usage.calls} calls ({usage.failed_calls} failed), "
+            f"{approx}{usage.input_tokens} in / {approx}{usage.output_tokens} out tokens{cost}"
+        )
         logger.info("============================================================")
         return report
 
     def run(self) -> Tuple[PipelineRunReport, Optional[Newsletter]]:
         """Execute complete pipeline workflow with explicit failure boundaries and awaited delivery."""
         run_id = f"run-{uuid.uuid4().hex[:8]}"
+        self.usage_meter = self._new_usage_meter()
         started_at = self._now()
         start_mono = time.monotonic()
         logger.info("============================================================")
@@ -615,6 +641,7 @@ class PipelineOrchestrator:
     async def run_async(self) -> Tuple[PipelineRunReport, Optional[Newsletter]]:
         """Async entry point that awaits webhook delivery natively on the active event loop."""
         run_id = f"run-{uuid.uuid4().hex[:8]}"
+        self.usage_meter = self._new_usage_meter()
         started_at = self._now()
         start_mono = time.monotonic()
 

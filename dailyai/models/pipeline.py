@@ -50,6 +50,36 @@ class AgentExecutionRecord(BaseModel):
     metadata: Dict[str, str] = Field(default_factory=dict, description="Diagnostic metadata")
 
 
+class LLMUsage(BaseModel):
+    """Aggregated LLM usage for a run or a single stage."""
+
+    calls: int = Field(default=0, description="LLM requests attempted")
+    failed_calls: int = Field(default=0, description="LLM requests that raised an error")
+    input_tokens: int = Field(default=0, description="Prompt tokens (reported or estimated)")
+    output_tokens: int = Field(default=0, description="Completion tokens (reported or estimated)")
+    tokens_estimated: bool = Field(
+        default=False,
+        description="True if any token count was estimated because the provider did not report it",
+    )
+    estimated_cost_usd: Optional[float] = Field(
+        default=None,
+        description="Estimated cost; None when per-token prices are not configured",
+    )
+
+    @property
+    def total_tokens(self) -> int:
+        return self.input_tokens + self.output_tokens
+
+    def add(self, other: "LLMUsage") -> None:
+        self.calls += other.calls
+        self.failed_calls += other.failed_calls
+        self.input_tokens += other.input_tokens
+        self.output_tokens += other.output_tokens
+        self.tokens_estimated = self.tokens_estimated or other.tokens_estimated
+        if other.estimated_cost_usd is not None:
+            self.estimated_cost_usd = round((self.estimated_cost_usd or 0.0) + other.estimated_cost_usd, 6)
+
+
 class PipelineRunReport(BaseModel):
     """Comprehensive execution summary for a full pipeline run."""
     run_id: str = Field(..., description="Unique pipeline execution identifier")
@@ -87,3 +117,8 @@ class PipelineRunReport(BaseModel):
     report_persisted: bool = Field(default=True, description="Whether this report was durably persisted")
     errors: List[str] = Field(default_factory=list, description="Any critical or non-fatal error messages")
     newsletter_id: Optional[str] = Field(default=None, description="Generated newsletter ID if created")
+    llm_usage: LLMUsage = Field(default_factory=LLMUsage, description="Total LLM usage for the run")
+    llm_usage_by_stage: Dict[str, LLMUsage] = Field(
+        default_factory=dict,
+        description="LLM usage per pipeline stage (research, fact_check, newsletter)",
+    )

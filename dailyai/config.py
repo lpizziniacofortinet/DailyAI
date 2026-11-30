@@ -109,6 +109,22 @@ class Settings(BaseSettings):
         description="Maximum articles published per category in final newsletter",
     )
 
+    llm_max_calls_per_run: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description="Hard cap on LLM requests per pipeline run (unset = unlimited)",
+    )
+    llm_input_cost_per_million_tokens: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        description="Price per 1M input tokens in USD, used to estimate run cost (unset = cost not estimated)",
+    )
+    llm_output_cost_per_million_tokens: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        description="Price per 1M output tokens in USD, used to estimate run cost",
+    )
+
     # --------------------------------------------------------------------------
     # 4. Email Delivery & SMTP (Agent 3)
     # --------------------------------------------------------------------------

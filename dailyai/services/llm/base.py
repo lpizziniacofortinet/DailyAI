@@ -6,6 +6,7 @@ import re
 from typing import Any, Dict, Optional, Type, TypeVar
 from pydantic import BaseModel
 from dailyai.logging_config import get_logger
+from dailyai.services.llm.usage import UsageMeter
 
 logger = get_logger("llm.base")
 
@@ -14,6 +15,19 @@ T = TypeVar("T", bound=BaseModel)
 
 class BaseLLMClient(ABC):
     """Abstract interface for LLM backends (Gemini, OpenAI, Mock, etc.)."""
+
+    _meter: Optional[UsageMeter] = None
+
+    @property
+    def meter(self) -> UsageMeter:
+        """Usage meter recording calls/tokens; shared across agents by the orchestrator."""
+        if self._meter is None:
+            self._meter = UsageMeter()
+        return self._meter
+
+    @meter.setter
+    def meter(self, value: UsageMeter) -> None:
+        self._meter = value
 
     @abstractmethod
     def generate_text(

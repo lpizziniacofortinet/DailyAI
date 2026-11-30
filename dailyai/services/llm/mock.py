@@ -25,7 +25,15 @@ class MockLLMClient(BaseLLMClient):
         system_instruction: Optional[str] = None,
         temperature: float = 0.2,
     ) -> str:
-        """Return deterministic mock response text."""
+        """Return deterministic mock response text (usage is metered with estimated tokens)."""
+        return self.meter.metered_call(
+            lambda: self._mock_text(prompt),
+            prompt_text=f"{system_instruction or ''}\n{prompt}",
+            usage_from_response=lambda _r: None,
+            response_text=lambda r: r,
+        )
+
+    def _mock_text(self, prompt: str) -> str:
         prompt_lower = prompt.lower()
         if "subject" in prompt_lower or "newsletter title" in prompt_lower:
             return "DailyAI Intelligence Brief: Breakthroughs in LLM Reasoning, Critical Zero-Day Patching, and 5G-V2X Rollouts"
@@ -40,7 +48,15 @@ class MockLLMClient(BaseLLMClient):
         system_instruction: Optional[str] = None,
         temperature: float = 0.1,
     ) -> T:
-        """Return structured mock model conforming to response_model."""
+        """Return structured mock model conforming to response_model (usage metered, estimated)."""
+        return self.meter.metered_call(
+            lambda: self._mock_structured(prompt, response_model),
+            prompt_text=f"{system_instruction or ''}\n{prompt}",
+            usage_from_response=lambda _r: None,
+            response_text=lambda r: r.model_dump_json() if hasattr(r, "model_dump_json") else "",
+        )
+
+    def _mock_structured(self, prompt: str, response_model: Type[T]) -> T:
         schema_name = response_model.__name__
         logger.debug(f"MockLLM generate_structured for {schema_name}")
 

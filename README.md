@@ -163,7 +163,7 @@ mypy dailyai                             # type check
 UPDATE_SNAPSHOTS=1 pytest tests/test_newsletter_snapshot.py  # after an intended newsletter change
 ```
 
-On every push and pull request, CI runs the tests on Python 3.10–3.12 with a coverage floor, ruff, mypy, the offline demo and a package build. All of them are blocking.
+On every push and pull request, CI runs the tests on Python 3.10–3.14 with a coverage floor, ruff, mypy, the offline demo and a package build. All of them are blocking.
 
 ## Honest status and known limitations
 

@@ -1,3 +1,5 @@
+> **Historical document.** This is the original (French) design spec used to implement multi-channel webhook delivery in PR #1. It is kept for reference only; the current direction is in [ACTION_PLAN.md](ACTION_PLAN.md), and distribution is evolving under issues #4 and #15.
+
 # **Rapport d'Architecture et Spécifications d'Implémentation : Système de Livraison Multi-Canal pour DailyAI**
 
 ## **Introduction et Vision Architecturale**

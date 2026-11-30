@@ -175,3 +175,15 @@ def test_usage_is_charged_to_the_stage_that_reserved_the_call():
     meter.metered_call(provider, "p", lambda r: r.usage, lambda r: r.text)
     assert meter.stage_usage("research").calls == 1
     assert meter.stage_usage("fact_check").calls == 0
+
+
+def test_cost_uses_whichever_price_is_configured_and_flags_partial():
+    meter = UsageMeter(input_cost_per_million=2.0)
+    meter.metered_call(lambda: _reported(1_000_000, 500_000), "p", lambda r: r.usage, lambda r: r.text)
+    usage = meter.total()
+    assert usage.estimated_cost_usd == pytest.approx(2.0)
+    assert usage.cost_partial is True
+
+    full = UsageMeter(input_cost_per_million=2.0, output_cost_per_million=10.0)
+    full.metered_call(lambda: _reported(1_000_000, 100_000), "p", lambda r: r.usage, lambda r: r.text)
+    assert full.total().cost_partial is False

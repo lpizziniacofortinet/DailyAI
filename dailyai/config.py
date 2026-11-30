@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import List, Literal, Optional, Union
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -252,8 +253,18 @@ class Settings(BaseSettings):
         raw = v.get_secret_value().strip()
         if not raw:
             return None
-        if not raw.lower().startswith("https://"):
+        if any(ch.isspace() or ord(ch) < 32 for ch in raw):
+            raise ValueError("webhook URL must not contain whitespace or control characters")
+        parts = urlsplit(raw)
+        if parts.scheme.lower() != "https":
             raise ValueError("webhook URL must be an absolute https:// URL")
+        try:
+            hostname = parts.hostname
+            _ = parts.port  # accessing .port raises ValueError for a malformed port
+        except ValueError as exc:
+            raise ValueError("webhook URL has an invalid host or port") from exc
+        if not hostname or "." not in hostname or parts.username or parts.password:
+            raise ValueError("webhook URL must have a fully qualified host and no embedded credentials")
         return SecretStr(raw)
 
     @model_validator(mode="after")

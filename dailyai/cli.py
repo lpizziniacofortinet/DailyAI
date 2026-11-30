@@ -142,7 +142,11 @@ def _print_agent_decisions(report) -> None:
 
     usage = report.llm_usage
     approx = "~" if usage.tokens_estimated else ""
-    cost = f" | est. ${usage.estimated_cost_usd:.4f}" if usage.estimated_cost_usd is not None else ""
+    cost = (
+        f" | est. ${usage.estimated_cost_usd:.4f}{' (partial: one price not set)' if usage.cost_partial else ''}"
+        if usage.estimated_cost_usd is not None
+        else ""
+    )
     per_stage = ", ".join(f"{stage}: {u.calls}" for stage, u in report.llm_usage_by_stage.items())
     console.print(
         f"[cyan]LLM usage:[/cyan] {usage.calls} calls ({per_stage}) | "
@@ -190,7 +194,8 @@ def _format_usage(usage) -> str:
 def _format_cost(usage) -> str:
     if not usage or usage.get("estimated_cost_usd") is None:
         return "-"
-    return f"${usage['estimated_cost_usd']:.4f}"
+    partial = " (partial)" if usage.get("cost_partial") else ""
+    return f"${usage['estimated_cost_usd']:.4f}{partial}"
 
 
 @cli.command("history")

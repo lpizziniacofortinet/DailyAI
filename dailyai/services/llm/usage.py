@@ -9,7 +9,7 @@ configured, an estimated cost.
 from __future__ import annotations
 
 import threading
-from typing import Any, Callable, Dict, Optional, TypeVar
+from typing import Any, Callable, Dict, Optional, Tuple, TypeVar
 
 from dailyai.models.pipeline import LLMUsage
 
@@ -63,14 +63,16 @@ class UsageMeter:
             return None if self.max_calls is None else max(0, self.max_calls - self._reserved_calls)
 
     # --------------------------------------------------------------- recording
-    def _cost(self, input_tokens: int, output_tokens: int) -> Optional[float]:
-        if self.input_cost_per_million is None or self.output_cost_per_million is None:
-            return None
-        return round(
-            input_tokens * self.input_cost_per_million / 1_000_000
-            + output_tokens * self.output_cost_per_million / 1_000_000,
-            6,
-        )
+    def _cost(self, input_tokens: int, output_tokens: int) -> Tuple[Optional[float], bool]:
+        """Estimate cost from whichever prices are configured; flag the estimate as partial if one is missing."""
+        components = []
+        if self.input_cost_per_million is not None:
+            components.append(input_tokens * self.input_cost_per_million / 1_000_000)
+        if self.output_cost_per_million is not None:
+            components.append(output_tokens * self.output_cost_per_million / 1_000_000)
+        if not components:
+            return None, False
+        return round(sum(components), 6), len(components) == 1
 
     def record(
         self,
@@ -82,13 +84,15 @@ class UsageMeter:
         stage: Optional[str] = None,
     ) -> None:
         """Record the outcome of a call (normally one reserved via ``reserve_call``)."""
+        cost, partial = self._cost(input_tokens, output_tokens)
         entry = LLMUsage(
             calls=1,
             failed_calls=1 if failed else 0,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             tokens_estimated=estimated,
-            estimated_cost_usd=self._cost(input_tokens, output_tokens),
+            estimated_cost_usd=cost,
+            cost_partial=partial,
         )
         with self._lock:
             self._by_stage.setdefault(stage or self.stage, LLMUsage()).add(entry)

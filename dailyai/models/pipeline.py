@@ -65,7 +65,11 @@ class LLMUsage(BaseModel):
     )
     estimated_cost_usd: Optional[float] = Field(
         default=None,
-        description="Estimated cost; None when per-token prices are not configured",
+        description="Estimated cost; None when no per-token price is configured",
+    )
+    cost_partial: bool = Field(
+        default=False,
+        description="True when only one of the input/output prices is configured, so the estimate covers only that part",
     )
 
     @property
@@ -78,6 +82,7 @@ class LLMUsage(BaseModel):
         self.input_tokens += other.input_tokens
         self.output_tokens += other.output_tokens
         self.tokens_estimated = self.tokens_estimated or other.tokens_estimated
+        self.cost_partial = self.cost_partial or other.cost_partial
         if other.estimated_cost_usd is not None:
             self.estimated_cost_usd = round((self.estimated_cost_usd or 0.0) + other.estimated_cost_usd, 6)
 

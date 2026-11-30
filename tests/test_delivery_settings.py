@@ -97,3 +97,20 @@ def test_webhook_urls_are_secret_and_redacted():
     assert "secret-token-3" not in redact_secrets(message, settings)
     # Pattern-based redaction also covers URLs that are not configured.
     assert "secret-token-1" not in redact_secrets(f"error at {SLACK_URL}")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://",
+        "https:///services/x",
+        "https://hooks.slack.com/services/a b",
+        "https://localhost/hook",
+        "https://user:pass@hooks.slack.com/services/x",
+        "https://hooks.slack.com:99999/services/x",
+        "ftp://hooks.slack.com/services/x",
+    ],
+)
+def test_malformed_webhook_urls_are_rejected(url):
+    with pytest.raises(ValidationError):
+        _settings(enable_slack_delivery=True, slack_webhook_url=url)

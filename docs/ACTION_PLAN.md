@@ -8,6 +8,21 @@ This document records the agreed direction and recommended implementation sequen
 
 ---
 
+## 0. Purpose and scope
+
+**Purpose.** DailyAI produces one short, trustworthy daily briefing on the technical fields I follow (currently AI, cybersecurity and V2X / connected vehicles), so I don't have to skim dozens of feeds myself. Items must be recent, not duplicated, and checked rather than taken at face value.
+
+**Audience.** Me. DailyAI is a personal project, and it is also shared publicly as a multi-agent engineering showcase. There are no other operators or subscribers to design for yet.
+
+**What this means for scope:**
+
+- Build what improves *my* briefing and what makes the architecture worth showing: trustworthiness, evidence, memory across runs, configurable profiles.
+- One operator (me) acts as the reviewer. Review queues and approval gates can be a simple CLI or file, not a UI.
+- One or two profiles are enough to prove the profile model. A catalogue of audiences is not a goal.
+- **Out of scope for now:** production operations (backups, deployment packaging, alerting/on-call), multi-tenant access, redistribution and licensing of third-party content, SLAs. Revisit if the project gains other users.
+
+---
+
 ## 1. Where we are
 
 DailyAI currently operates as a three-agent research, verification, and newsletter pipeline. The existing workflow is useful and must remain operational while the architecture evolves.
@@ -57,6 +72,8 @@ The sequence below manages dependencies. Some engineering work can proceed in pa
 - Establish automated tests, linting, type checks, coverage reporting, and package validation in CI.
 - Consolidate configuration and remove hidden module-level delivery configuration.
 - Make the test suite deterministic and independent of live search, LLM credentials, and real delivery endpoints.
+- Lock in the current newsletter as a regression target: golden-output snapshot tests of the rendered HTML/text from fixed fixtures, added **before** #11 changes the models.
+- Baseline as of 2026-11-30: `pytest` 74 passed; `ruff check` 435 findings; `mypy` 15 errors. CI starts with tests and package build as blocking. Lint and type checks start as informational and become blocking once cleaned (or with a narrowed rule set). Record the decision in #8.
 
 **Exit criteria:** pull requests have repeatable automated quality checks; configuration is injected consistently across pipeline components.
 
@@ -88,7 +105,15 @@ Deliverables:
 
 Start with the existing relational/SQLite approach unless implementation evidence demonstrates that it is insufficient. Do not introduce a graph or vector database by default.
 
-**Exit criteria:** intelligence records can be persisted and queried independently of newsletter generation and delivery.
+**Also in this phase: taxonomy and a minimal profile schema** (tracked in #16, which has no dedicated implementation issue)
+
+Phase 3 (#13) computes relevance *per profile*, so profiles cannot wait until Phase 4. Define here:
+
+- An extensible, multidimensional taxonomy: domains, topics, intelligence types, and entity kinds. An item can carry several of each. `DomainType` stays as a compatibility field only.
+- A declarative profile format (e.g. YAML): objectives, domains/topics/entities of interest, inclusion/exclusion rules, thresholds. Start with two profiles that reproduce today's behaviour plus one cross-domain profile (e.g. AI security) to prove the model.
+- Versioned schema migrations, replacing the current `CREATE TABLE IF NOT EXISTS` approach.
+
+**Exit criteria:** intelligence records can be persisted and queried independently of newsletter generation and delivery; a profile can be loaded from configuration and validated.
 
 ### Phase 2 — Observe and acquire evidence
 
@@ -109,7 +134,15 @@ Evidence acquisition and verification:
 - Separate identifier-format checks from authoritative existence checks.
 - Treat unavailable verification services as unknown, not as confirmation.
 
-**Exit criteria:** observations survive independently of publication; important claims have traceable evidence and explicit verification outcomes.
+Untrusted content (the platform ingests attacker-written material, e.g. advisories, PoC READMEs, threat-actor blogs):
+
+- Treat all fetched text as data, never as instructions. Wrap it in explicit delimiters in prompts, and tell the model that instructions inside it must be ignored.
+- Validate every LLM output against the expected schema and allowed values. An extracted claim or verdict that fails validation is rejected, not repaired by guessing.
+- A source can never raise its own trust tier or mark its own claims as verified.
+- New connectors that fetch arbitrary URLs must not reach private or internal addresses. Enforce timeouts and size limits.
+- Add adversarial fixtures (pages containing injected instructions) to the test suite.
+
+**Exit criteria:** observations survive independently of publication; important claims have traceable evidence and explicit verification outcomes; injected instructions in source content do not change verification outcomes in the adversarial tests.
 
 ### Phase 3 — Correlate and assess
 
@@ -130,6 +163,11 @@ Assessment:
 - Preserve rationale, evidence references, unknown states, and assessment history.
 - Use deterministic rules where possible; use LLMs for semantic assistance, not invented facts.
 
+Evaluation of LLM-dependent steps:
+
+- Unit tests with mock providers prove the plumbing, not the quality. Build a small labelled set from real past runs: claims, entity matches, duplicate/related/contradicting pairs, expected relevance per profile.
+- Track precision/recall for claim extraction, entity resolution and correlation (false merges are the costliest error). Re-run whenever the prompt, model or provider changes.
+
 **Exit criteria:** new observations can update an existing intelligence thread, and the system can explain why an item matters to a particular profile.
 
 ### Phase 4 — Produce intelligence and distribute products
@@ -141,7 +179,8 @@ Assessment:
 - Let profiles select and prioritize shared intelligence; do not let them own separate discovery pipelines or duplicate evidence.
 - Implement renderers for the existing newsletter and, later, reports, executive briefs, alerts, and API/dashboard outputs.
 - Keep rendering separate from research and verification.
-- Keep distribution independent, with per-destination status, retries, idempotency, and approval/dry-run policies where needed.
+- Keep distribution independent, with per-destination status, retries, and idempotency. Keep the existing dry-run mode.
+- **Deferred while this is a single-user project:** policy-based routing across many audiences, approval gates for high-impact content, and a broad catalogue of product types (executive briefs, dashboards). The first products are the daily newsletter plus one more format worth showing, e.g. a per-profile weekly digest or an "intelligence thread" view of how one story evolved.
 
 **Exit criteria:** the same underlying intelligence can feed multiple profiles and output products without repeating collection or verification.
 
@@ -154,18 +193,23 @@ Assessment:
 - **One event, one shared intelligence thread.** Different profiles can have different relevance assessments without duplicating the underlying evidence.
 - **Deterministic operations stay deterministic.** Identity, deduplication, timestamps, provenance, validation, and delivery state must not depend on unconstrained LLM decisions.
 - **No premature infrastructure.** Prefer clear domain boundaries and relational persistence before adding specialized databases or agent frameworks.
-- **Preserve the current newsletter.** It remains the first product and a regression target during migration.
+- **Preserve the current newsletter.** It remains the first product and a regression target (golden snapshots, Phase 0) during migration.
+- **Untrusted input by default.** Content from sources is data, never instructions. LLM outputs are validated before they affect state (see Phase 2).
+- **Cost is a first-class output.** Record LLM calls, tokens and estimated cost, and search/API calls, per run, stage and profile, in the run report. Enforce hard budgets. Bounded discovery is not real without this.
+- **Measure LLM quality.** Every LLM-dependent stage has an evaluation set and metrics (see Phase 3), not only mock-based unit tests.
 
 ## 5. Immediate next actions
 
-1. Start with **#11**: inspect the current article, fact-check, pipeline, and SQLite models; map them to the proposed domain objects.
-2. Write down the domain model, relationships, lifecycle semantics, and migration approach before implementing persistence.
-3. Add or complete **#8 CI guardrails** early enough to protect the model and migration work.
-4. Implement the smallest useful persistent model and repository interfaces; do not attempt all target entities in one oversized change.
-5. Adapt the existing pipeline incrementally so current research results can be represented in the new model.
-6. Move to **#10 and #5** once the observation, claim, and evidence contracts are clear.
+1. **#8:** CI is in place (tests and build blocking). Clean up or narrow ruff/mypy, then make them blocking.
+2. **#6:** remove the global delivery settings singleton before new components copy the pattern.
+3. Add golden snapshot tests for the current newsletter (Phase 0).
+4. Add per-run LLM usage and cost tracking to the run report (cross-cutting; small and immediately useful).
+5. **#11:** map current article, fact-check, pipeline and SQLite models to the domain objects. Write down the model, the minimal taxonomy and profile schema, and the migration approach before implementing persistence.
+6. Implement the smallest useful persistent model and repository interfaces; do not attempt all target entities in one oversized change.
+7. Adapt the existing pipeline incrementally so current research results can be represented in the new model.
+8. Move to **#10 and #5**, including the untrusted-content rules, once the observation, claim, and evidence contracts are clear.
 
-Do not create more issues for work already represented by #5–#16. Update these issues as implementation progresses, and close them only when their acceptance criteria are implemented and verified.
+Do not create more issues for work already represented by #5–#16. Work that has no dedicated issue (taxonomy, profile schema, discovery modes, untrusted-content handling, cost tracking, LLM evaluation, newsletter snapshots) is tracked as a checklist on #16. Update issues as implementation progresses, and close them only when their acceptance criteria are implemented and verified.
 
 ## 6. Definition of done for the overall evolution
 
@@ -178,7 +222,8 @@ DailyAI will have reached the intended Hybrid Intelligence architecture when:
 - Newsletter and other products consume prepared intelligence rather than owning research or verification.
 - Distribution is independently invocable and reports outcomes per destination.
 - The existing newsletter workflow remains functional throughout the migration.
-- Automated tests cover the new domain contracts, cross-domain cases, profile selection, evidence traceability, and failure paths.
+- Automated tests cover the new domain contracts, cross-domain cases, profile selection, evidence traceability, failure paths, and injected-instruction content.
+- Each run reports its LLM/search usage and cost, and LLM-dependent stages have tracked evaluation metrics.
 
 ---
 

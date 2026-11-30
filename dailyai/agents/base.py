@@ -1,9 +1,10 @@
 """Base agent abstraction and execution context."""
 
+import time
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
-import time
-from typing import Any, Dict, Generic, List, Optional, TypeVar
+from typing import Dict, Generic, List, Literal, Optional, TypeVar
+
 from pydantic import BaseModel, Field
 
 from dailyai.logging_config import get_logger
@@ -46,7 +47,7 @@ class BaseAgent(ABC, Generic[InputT, OutputT]):
         self._run_warnings = []
         self._run_metadata = {}
         output: Optional[OutputT] = None
-        status = "SUCCESS"
+        status: Literal["SUCCESS", "PARTIAL_SUCCESS", "FAILED"] = "SUCCESS"
         items_in = len(input_data) if isinstance(input_data, (list, tuple, dict)) else 1
         items_out = 0
 

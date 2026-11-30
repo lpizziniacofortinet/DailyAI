@@ -29,7 +29,8 @@ jobs:
           LLM_PROVIDER: mock
           SEARCH_PROVIDER: mock
           EMAIL_ENABLED: "false"
-        run: pytest --cov=dailyai --cov-report=term-missing
+        # Coverage floor just below the current 80% (2026-11-30); raise it as tests grow.
+        run: pytest --cov=dailyai --cov-report=term-missing --cov-fail-under=78
       - name: Offline demo runs
         env:
           LLM_PROVIDER: mock
@@ -48,17 +49,16 @@ jobs:
       - run: python -m build
 
   lint:
-    # Informational until the existing findings are cleaned up (see #8).
-    name: Lint & types (informational)
+    name: Lint & types
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
       - run: pip install -e ".[dev]"
-      - run: ruff check dailyai tests --statistics
-        continue-on-error: true
-      - run: mypy dailyai
-        continue-on-error: true
+      - name: Ruff
+        run: ruff check dailyai tests
+      - name: Mypy
+        run: mypy dailyai

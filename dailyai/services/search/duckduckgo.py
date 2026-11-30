@@ -1,7 +1,7 @@
 """DuckDuckGo search provider implementation for live intelligence gathering."""
 
-import re
 from typing import List
+
 from bs4 import BeautifulSoup
 from tenacity import retry, stop_after_attempt, wait_exponential
 

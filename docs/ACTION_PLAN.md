@@ -73,7 +73,7 @@ The sequence below manages dependencies. Some engineering work can proceed in pa
 - Consolidate configuration and remove hidden module-level delivery configuration.
 - Make the test suite deterministic and independent of live search, LLM credentials, and real delivery endpoints.
 - Lock in the current newsletter as a regression target: golden-output snapshot tests of the rendered HTML/text from fixed fixtures, added **before** #11 changes the models.
-- Baseline as of 2026-11-30: `pytest` 74 passed; `ruff check` 435 findings; `mypy` 15 errors. CI starts with tests and package build as blocking. Lint and type checks start as informational and become blocking once cleaned (or with a narrowed rule set). Record the decision in #8.
+- Baseline as of 2026-11-30: tests, a 78% coverage floor (current 80%), ruff (E/W/F/I/B/UP, with style-only typing rewrites deferred) and mypy all block CI.
 
 **Exit criteria:** pull requests have repeatable automated quality checks; configuration is injected consistently across pipeline components.
 
@@ -200,14 +200,15 @@ Evaluation of LLM-dependent steps:
 
 ## 5. Immediate next actions
 
-1. **#8:** CI is in place (tests and build blocking). Clean up or narrow ruff/mypy, then make them blocking.
-2. **#6:** remove the global delivery settings singleton before new components copy the pattern.
-3. Add golden snapshot tests for the current newsletter (Phase 0).
-4. Add per-run LLM usage and cost tracking to the run report (cross-cutting; small and immediately useful).
-5. **#11:** map current article, fact-check, pipeline and SQLite models to the domain objects. Write down the model, the minimal taxonomy and profile schema, and the migration approach before implementing persistence.
-6. Implement the smallest useful persistent model and repository interfaces; do not attempt all target entities in one oversized change.
-7. Adapt the existing pipeline incrementally so current research results can be represented in the new model.
-8. Move to **#10 and #5**, including the untrusted-content rules, once the observation, claim, and evidence contracts are clear.
+1. ~~**#8:** CI with blocking tests, coverage floor, ruff and mypy.~~ Done.
+2. ~~**#6:** remove the global delivery settings singleton.~~ Done.
+3. ~~Golden snapshot tests for the current newsletter (Phase 0).~~ Done.
+4. ~~Per-run LLM usage, budget and cost tracking in the run report.~~ Done.
+5. ~~First layer of untrusted-content handling (delimiters, policy, tripwire, adversarial tests).~~ Done. URL-fetch safety follows with #10.
+6. **#11:** map current article, fact-check, pipeline and SQLite models to the domain objects. Write down the model, the minimal taxonomy and profile schema, and the migration approach before implementing persistence.
+7. Implement the smallest useful persistent model and repository interfaces; do not attempt all target entities in one oversized change.
+8. Adapt the existing pipeline incrementally so current research results can be represented in the new model.
+9. Move to **#10 and #5**, including the remaining untrusted-content rules, once the observation, claim, and evidence contracts are clear.
 
 Do not create more issues for work already represented by #5–#16. Work that has no dedicated issue (taxonomy, profile schema, discovery modes, untrusted-content handling, cost tracking, LLM evaluation, newsletter snapshots) is tracked as a checklist on #16. Update issues as implementation progresses, and close them only when their acceptance criteria are implemented and verified.
 

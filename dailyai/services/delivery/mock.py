@@ -1,6 +1,7 @@
 """Mock delivery channel for unit testing."""
 
 from typing import List
+
 from dailyai.logging_config import get_logger
 from dailyai.models.newsletter import Newsletter
 from dailyai.services.delivery.base import BaseDeliveryChannel

@@ -1,7 +1,7 @@
 """Unit tests for configuration management."""
 
 from pathlib import Path
-import pytest
+
 from pydantic import SecretStr
 
 from dailyai.config import Settings, get_settings, reset_settings

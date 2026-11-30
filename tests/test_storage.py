@@ -1,10 +1,9 @@
 """Unit tests for SQLite persistent deduplication and history storage."""
 
 from datetime import datetime, timezone
-import pytest
 
 from dailyai.models.pipeline import PipelineRunReport
-from dailyai.services.storage.sqlite import SQLiteDeduplicationStore, compute_url_hash, normalize_title, normalize_url
+from dailyai.services.storage.sqlite import compute_url_hash, normalize_title, normalize_url
 
 
 def test_url_normalization():

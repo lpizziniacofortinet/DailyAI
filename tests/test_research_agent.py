@@ -1,7 +1,8 @@
 """Unit tests for Agent 1 — Research & Intelligence Agent."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from types import SimpleNamespace
+
 import pytest
 
 from dailyai.agents.research_agent import ResearchAgent, is_article_outdated

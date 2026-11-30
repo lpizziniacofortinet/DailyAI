@@ -2,7 +2,9 @@
 
 from pathlib import Path
 from typing import List, Literal, Optional, Union
-from pydantic import Field, SecretStr, field_validator
+from urllib.parse import urlsplit
+
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +17,7 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
         extra="ignore",
         case_sensitive=False,
+        populate_by_name=True,
     )
 
     # --------------------------------------------------------------------------
@@ -101,11 +104,35 @@ class Settings(BaseSettings):
         le=1.0,
         description="Minimum credibility score required to pass verification",
     )
+    flagged_content_policy: Literal["reject", "caveat"] = Field(
+        default="reject",
+        description=(
+            "What to do with items containing generic instruction-like text (e.g. 'ignore previous "
+            "instructions'): 'reject' never publishes them; 'caveat' allows publication with an explicit "
+            "caveat and at most VERIFIED_WITH_CAVEATS. Pipeline-targeted payloads are always rejected."
+        ),
+    )
     max_articles_per_category: int = Field(
         default=4,
         ge=1,
         le=50,
         description="Maximum articles published per category in final newsletter",
+    )
+
+    llm_max_calls_per_run: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description="Hard cap on LLM requests per pipeline run (unset = unlimited)",
+    )
+    llm_input_cost_per_million_tokens: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        description="Price per 1M input tokens in USD, used to estimate run cost (unset = cost not estimated)",
+    )
+    llm_output_cost_per_million_tokens: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        description="Price per 1M output tokens in USD, used to estimate run cost",
     )
 
     # --------------------------------------------------------------------------
@@ -187,6 +214,79 @@ class Settings(BaseSettings):
         description="Dry-run mode skips sending email and permanent persistence",
     )
 
+    # --------------------------------------------------------------------------
+    # 7. Webhook Delivery (Slack / Teams / Discord)
+    # --------------------------------------------------------------------------
+    # Documented names are ENABLE_<CHANNEL>_DELIVERY; the legacy ENABLE_<CHANNEL>
+    # names are still accepted for backward compatibility.
+    enable_discord_delivery: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("enable_discord_delivery", "enable_discord"),
+        description="Enable Discord webhook delivery",
+    )
+    discord_webhook_url: Optional[SecretStr] = Field(
+        default=None, description="Discord incoming webhook URL (contains a token)"
+    )
+    enable_slack_delivery: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("enable_slack_delivery", "enable_slack"),
+        description="Enable Slack webhook delivery",
+    )
+    slack_webhook_url: Optional[SecretStr] = Field(
+        default=None, description="Slack incoming webhook URL (contains a token)"
+    )
+    enable_teams_delivery: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("enable_teams_delivery", "enable_teams"),
+        description="Enable Microsoft Teams webhook delivery",
+    )
+    teams_webhook_url: Optional[SecretStr] = Field(
+        default=None, description="Teams incoming webhook URL (contains a token)"
+    )
+
+    @field_validator("discord_webhook_url", "slack_webhook_url", "teams_webhook_url")
+    @classmethod
+    def validate_webhook_url(cls, v: Optional[SecretStr]) -> Optional[SecretStr]:
+        """Reject webhook URLs that are not absolute HTTPS URLs."""
+        if v is None:
+            return v
+        raw = v.get_secret_value().strip()
+        if not raw:
+            return None
+        if any(ch.isspace() or ord(ch) < 32 for ch in raw):
+            raise ValueError("webhook URL must not contain whitespace or control characters")
+        parts = urlsplit(raw)
+        if parts.scheme.lower() != "https":
+            raise ValueError("webhook URL must be an absolute https:// URL")
+        try:
+            hostname = parts.hostname
+            _ = parts.port  # accessing .port raises ValueError for a malformed port
+        except ValueError as exc:
+            raise ValueError("webhook URL has an invalid host or port") from exc
+        if not hostname or "." not in hostname or parts.username or parts.password:
+            raise ValueError("webhook URL must have a fully qualified host and no embedded credentials")
+        return SecretStr(raw)
+
+    @model_validator(mode="after")
+    def validate_enabled_channels(self) -> "Settings":
+        """Fail fast at startup when a channel is enabled without its webhook URL."""
+        for channel in ("discord", "slack", "teams"):
+            if getattr(self, f"enable_{channel}_delivery") and getattr(self, f"{channel}_webhook_url") is None:
+                raise ValueError(
+                    f"{channel.upper()}_WEBHOOK_URL must be provided when "
+                    f"ENABLE_{channel.upper()}_DELIVERY is true"
+                )
+        return self
+
+    def webhook_secret_values(self) -> List[str]:
+        """Return configured webhook URLs so they can be redacted from logs and errors."""
+        values = []
+        for field_name in ("discord_webhook_url", "slack_webhook_url", "teams_webhook_url"):
+            secret = getattr(self, field_name)
+            if secret is not None:
+                values.append(secret.get_secret_value())
+        return values
+
     @field_validator("email_recipients", mode="before")
     @classmethod
     def parse_email_recipients(cls, v: Union[str, List[str]]) -> List[str]:
@@ -220,49 +320,3 @@ def reset_settings(new_settings: Optional[Settings] = None) -> None:
     """Reset global settings (useful for tests)."""
     global _global_settings
     _global_settings = new_settings
-
-from pydantic import HttpUrl
-
-class DeliveryConfig(BaseSettings):
-    """
-    Centralized configuration state for the DailyAI delivery subsystem.
-    Validates environment variables at instantiation to prevent runtime URL mapping errors.
-    """
-    enable_discord: bool = False
-    discord_webhook_url: Optional[HttpUrl] = None
-
-    enable_slack: bool = False
-    slack_webhook_url: Optional[HttpUrl] = None
-
-    enable_teams: bool = False
-    teams_webhook_url: Optional[HttpUrl] = None
-
-    @field_validator("discord_webhook_url", mode="before")
-    @classmethod
-    def validate_discord_url(cls, v, info):
-        if info.data.get("enable_discord") and not v:
-            raise ValueError("Configuration Error: DISCORD_WEBHOOK_URL must be provided when ENABLE_DISCORD_DELIVERY is true")
-        return v
-
-    @field_validator("slack_webhook_url", mode="before")
-    @classmethod
-    def validate_slack_url(cls, v, info):
-        if info.data.get("enable_slack") and not v:
-            raise ValueError("Configuration Error: SLACK_WEBHOOK_URL must be provided when ENABLE_SLACK_DELIVERY is true")
-        return v
-
-    @field_validator("teams_webhook_url", mode="before")
-    @classmethod
-    def validate_teams_url(cls, v, info):
-        if info.data.get("enable_teams") and not v:
-            raise ValueError("Configuration Error: TEAMS_WEBHOOK_URL must be provided when ENABLE_TEAMS_DELIVERY is true")
-        return v
-
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_ignore_empty=True,
-        extra="ignore",
-    )
-
-# Singleton instance to be imported across the application
-settings = DeliveryConfig()

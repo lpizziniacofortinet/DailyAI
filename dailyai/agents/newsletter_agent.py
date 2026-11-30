@@ -5,9 +5,9 @@ text newsletters, executes email delivery, and archives publication records to
 prevent future duplicates.
 """
 
-from datetime import datetime, timezone
-from typing import Dict, List, Optional
 import uuid
+from datetime import datetime, timezone
+from typing import List, Optional
 
 from dailyai.agents.base import BaseAgent
 from dailyai.config import Settings, get_settings
@@ -24,6 +24,7 @@ from dailyai.services.llm.factory import get_llm_client
 from dailyai.services.storage.base import BaseDeduplicationStore
 from dailyai.services.storage.sqlite import SQLiteDeduplicationStore
 from dailyai.templates import get_template_environment
+from dailyai.untrusted import UNTRUSTED_CONTENT_POLICY, wrap_untrusted
 
 
 class NewsletterAgent(BaseAgent[List[VerifiedArticle], Newsletter]):
@@ -65,7 +66,7 @@ class NewsletterAgent(BaseAgent[List[VerifiedArticle], Newsletter]):
 Create a compelling, professional, concise email subject line for today's tech intelligence brief.
 Date: {date_str}
 Top Stories:
-{chr(10).join('- ' + h for h in top_headlines)}
+{wrap_untrusted(chr(10).join('- ' + h for h in top_headlines), label="headlines")}
 
 Requirements:
 - Prefix: None (prefix is handled separately)
@@ -76,7 +77,7 @@ Requirements:
         try:
             generated = self.llm.generate_text(
                 prompt=prompt,
-                system_instruction="Output ONLY the raw subject line text without quotes.",
+                system_instruction="Output ONLY the raw subject line text without quotes.\n\n" + UNTRUSTED_CONTENT_POLICY,
                 temperature=0.2,
             ).strip().strip('"').strip("'")
             return f"{self.settings.email_subject_prefix} {generated}"
@@ -170,6 +171,19 @@ Requirements:
         channel_outcomes: List[ChannelDeliveryOutcome] = []
         for channel in self.delivery_channels:
             channel_name = self._resolve_channel_name(channel)
+            if isinstance(channel, SMTPEmailDelivery) and self.settings.dry_run:
+                self.logger.info(f"Dry run: not sending email for '{newsletter.title}'.")
+                channel_outcomes.append(
+                    ChannelDeliveryOutcome(
+                        channel=channel_name,
+                        enabled=channel.settings.email_enabled,
+                        attempted=False,
+                        status="SKIPPED",
+                        error="dry run",
+                        completed_at=datetime.now(timezone.utc),
+                    )
+                )
+                continue
             if isinstance(channel, SMTPEmailDelivery) and not channel.settings.email_enabled:
                 self.logger.info(
                     f"Email delivery disabled (EMAIL_ENABLED=False). Skipping SMTP channel for '{newsletter.title}'."

@@ -2,15 +2,39 @@
 
 import os
 from typing import Optional, Type, TypeVar
+
 from pydantic import BaseModel
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
 from dailyai.logging_config import get_logger
 from dailyai.services.llm.base import BaseLLMClient
+from dailyai.services.llm.usage import LLMBudgetExceededError
 
 logger = get_logger("llm.gemini")
 
 T = TypeVar("T", bound=BaseModel)
+
+# Retry transient API failures, but never configuration errors or budget exhaustion.
+_RETRY = retry(
+    reraise=True,
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1.5, min=2, max=10),
+    retry=retry_if_not_exception_type((ValueError, LLMBudgetExceededError)),
+)
+
+
+def _gemini_usage(response):
+    meta = getattr(response, "usage_metadata", None)
+    if meta is None:
+        return None
+    return (
+        getattr(meta, "prompt_token_count", None),
+        getattr(meta, "candidates_token_count", None),
+    )
+
+
+def _gemini_text(response) -> str:
+    return getattr(response, "text", "") or ""
 
 
 class GeminiLLMClient(BaseLLMClient):
@@ -36,11 +60,6 @@ class GeminiLLMClient(BaseLLMClient):
             logger.error(f"Failed to initialize google-genai Client: {e}")
             raise
 
-    @retry(
-        reraise=True,
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1.5, min=2, max=10),
-    )
     def _handle_gemini_error(self, e: Exception) -> None:
         """Check for API key invalid errors and provide friendly explanation."""
         err_str = str(e)
@@ -52,6 +71,7 @@ class GeminiLLMClient(BaseLLMClient):
                 "3. Or run offline with mock mode using: python3 -m dailyai run --provider mock"
             ) from e
 
+    @_RETRY
     def generate_text(
         self,
         prompt: str,
@@ -67,10 +87,15 @@ class GeminiLLMClient(BaseLLMClient):
         )
 
         try:
-            response = self.client.models.generate_content(
-                model=self.model_name,
-                contents=prompt,
-                config=config,
+            response = self.meter.metered_call(
+                lambda: self.client.models.generate_content(
+                    model=self.model_name,
+                    contents=prompt,
+                    config=config,
+                ),
+                prompt_text=f"{system_instruction or ''}\n{prompt}",
+                usage_from_response=_gemini_usage,
+                response_text=_gemini_text,
             )
             if not response or not response.text:
                 raise RuntimeError("Empty response received from Gemini API.")
@@ -79,6 +104,7 @@ class GeminiLLMClient(BaseLLMClient):
             self._handle_gemini_error(e)
             raise
 
+    @_RETRY
     def generate_structured(
         self,
         prompt: str,
@@ -103,13 +129,20 @@ class GeminiLLMClient(BaseLLMClient):
         )
 
         try:
-            response = self.client.models.generate_content(
-                model=self.model_name,
-                contents=prompt,
-                config=config,
+            response = self.meter.metered_call(
+                lambda: self.client.models.generate_content(
+                    model=self.model_name,
+                    contents=prompt,
+                    config=config,
+                ),
+                prompt_text=f"{combined_sys}\n{prompt}",
+                usage_from_response=_gemini_usage,
+                response_text=_gemini_text,
             )
             raw_text = response.text or ""
             return self._parse_pydantic_from_json_text(raw_text, response_model)
+        except LLMBudgetExceededError:
+            raise
         except Exception as e:
             self._handle_gemini_error(e)
             logger.warning(f"Schema-constrained call failed ({e}), attempting fallback prompt-based JSON extraction...")

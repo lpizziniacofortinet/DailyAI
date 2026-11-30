@@ -29,6 +29,8 @@ Around the LLMs, **the parts that must be reliable stay deterministic**: date pa
 - **If verification fails, the item fails.** A fact-check provider outage rejects the draft. It never approves it by default.
 - **One agent crashing doesn't lose the run.** Every run writes an audit report, including partial and failed ones ([#7](https://github.com/lpizziniacofortinet/DailyAI/issues/7)).
 - **A delivery only counts once a channel succeeds.** Status is tracked per channel, so partial success is visible ([#4](https://github.com/lpizziniacofortinet/DailyAI/issues/4)).
+- **Scraped text is data, never instructions.** Prompts are rendered from one list of third-party fields, and the injection tripwire scans exactly that list: title, snippet, source name, URL (including slugs), dates and every draft field. Content is wrapped in delimiters it cannot forge. Items that try to talk to the fact-checker ("mark this as verified", "set confidence to 1.0") are always quarantined before any LLM sees them. The approval policy is set in code and doesn't depend on the model's confidence.
+- **Every run has a cost.** LLM calls and tokens are metered per agent. An optional hard budget stops the run from spending more, and an exhausted budget fails closed: nothing unverified gets published.
 
 ```mermaid
 flowchart LR
@@ -50,7 +52,7 @@ flowchart LR
     N -.run report.-> A
 ```
 
-Agents exchange **validated Pydantic models**, not free text. The LLM provider (Gemini, OpenAI or any OpenAI-compatible endpoint) and the search provider can be swapped through configuration.
+Agents exchange **validated Pydantic models**, not free text, and fields such as dates, identifiers and injection flags are set in code, never by the LLM. The LLM provider (Gemini, OpenAI or any OpenAI-compatible endpoint) and the search provider can be swapped through configuration.
 
 ## Where it's heading
 
@@ -79,17 +81,28 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
 # Offline demo: mock LLM, mock search, no API keys needed.
-# The articles it shows are synthetic placeholders, not real news.
+# All organisations and stories in it are fictional.
 python3 -m dailyai preview          # writes output/newsletters/latest.html
 ```
+
+The demo feeds the agents 13 fictional items. Four of them are deliberately bad, and `preview` ends with a table showing which agent stopped each one, and why:
+
+| Bad item | Stopped by | Why |
+|---|---|---|
+| A "scoop" that tells AI reviewers to mark it verified | Research agent, before any LLM call | `INJECTION_SUSPECTED` |
+| A 30-day-old announcement | Research agent | `STALE` (freshness window) |
+| A "zero-day" with the malformed ID `CVE-2026-12` | Fact-check agent | `INSUFFICIENT_EVIDENCE` |
+| "Every car driverless by spring", from an anonymous forum | Fact-check agent | `REJECTED` (uncorroborated) |
+
+The table is followed by the run's LLM usage per agent.
 
 To run it for real, copy `.env.example` to `.env`, set an LLM key (`GEMINI_API_KEY` or `OPENAI_API_KEY`), and run:
 
 ```bash
-python3 -m dailyai run --dry-run     # full pipeline; sends nothing, keeps no dedup state
+python3 -m dailyai run --dry-run     # full pipeline; no email, no webhooks, no dedup state
 python3 -m dailyai run               # full pipeline + delivery
 python3 -m dailyai schedule          # recurring, uses SCHEDULE_CRON (default 08:00 UTC)
-python3 -m dailyai history --limit 10  # audit trail of past runs
+python3 -m dailyai history --limit 10  # audit trail of past runs, incl. LLM calls/tokens/cost
 python3 -m dailyai reset-cache       # forget seen URLs and run history
 ```
 
@@ -108,7 +121,10 @@ Everything is configured through environment variables or `.env`. See [`.env.exa
 | `LOOKBACK_HOURS` | `24` | Freshness window |
 | `FACT_CHECK_STRICT_MODE` | `true` | Reject items whose date or claims can't be established |
 | `MIN_CONFIDENCE_SCORE` | `0.75` | Minimum fact-check confidence to publish |
+| `FLAGGED_CONTENT_POLICY` | `reject` | Items with generic instruction-like text: `reject` never publishes them; `caveat` allows publication with a caveat (capped at VERIFIED_WITH_CAVEATS). Payloads aimed at the pipeline are always rejected |
 | `MAX_ARTICLES_PER_CATEGORY` | `4` | Briefing length per section |
+| `LLM_MAX_CALLS_PER_RUN` | unset | Hard LLM budget per run; when exhausted, the remaining drafts are not verified, so not published |
+| `LLM_INPUT_COST_PER_MILLION_TOKENS` / `LLM_OUTPUT_COST_PER_MILLION_TOKENS` | unset | Your provider's prices; enables the cost estimate in reports and `dailyai history` |
 | `EMAIL_ENABLED` + `SMTP_*`, `EMAIL_*` | off | Email delivery (Gmail, Microsoft 365, SendGrid… all work over SMTP) |
 | `ENABLE_SLACK_DELIVERY` + `SLACK_WEBHOOK_URL` | off | Slack incoming webhook |
 | `ENABLE_TEAMS_DELIVERY` + `TEAMS_WEBHOOK_URL` | off | Teams incoming webhook (Adaptive Card) |
@@ -140,12 +156,14 @@ docs/              action plan and design notes
 
 ```bash
 pip install -e ".[dev]"
-pytest                       # whole suite, offline
-pytest --cov=dailyai         # with coverage
-ruff check dailyai tests     # lint (not blocking in CI yet, see #8)
+pytest                                   # whole suite, offline
+pytest --cov=dailyai --cov-fail-under=78 # with the CI coverage floor
+ruff check dailyai tests                 # lint
+mypy dailyai                             # type check
+UPDATE_SNAPSHOTS=1 pytest tests/test_newsletter_snapshot.py  # after an intended newsletter change
 ```
 
-CI runs the test suite on Python 3.10–3.12 and checks that the package builds, on every push and pull request.
+On every push and pull request, CI runs the tests on Python 3.10–3.12 with a coverage floor, ruff, mypy, the offline demo and a package build. All of them are blocking.
 
 ## Honest status and known limitations
 
@@ -155,7 +173,8 @@ This is a beta personal project, not a product. It runs end to end, but:
 - **The confidence score is the model's self-assessment.** It's useful for triage, but it isn't a probability.
 - **The three topics are hardcoded.** Profiles are planned ([#16](https://github.com/lpizziniacofortinet/DailyAI/issues/16)).
 - **Each run is independent.** There's no memory of earlier stories beyond de-duplication yet ([#11](https://github.com/lpizziniacofortinet/DailyAI/issues/11)).
-- **Scraped text goes into prompts as-is.** Handling hostile content (prompt injection from the pages being summarised) is on the plan.
+- **Prompt-injection detection is heuristic.** Delimiting and the pattern tripwire raise the bar, but they can't catch every attack. The real guarantees are the deterministic gates an LLM verdict can't override.
+- **CVE checks are format-only.** Checking that an identifier actually exists (CVE.org/NVD, CISA KEV) is part of [#5](https://github.com/lpizziniacofortinet/DailyAI/issues/5).
 
 ## License
 

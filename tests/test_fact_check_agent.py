@@ -1,6 +1,5 @@
 """Unit tests for Agent 2 — Fact-Checking & Quality Gate."""
 
-import pytest
 from dailyai.agents.fact_check_agent import FactCheckAgent
 from dailyai.models.article import ArticleDraft, DomainType
 from dailyai.models.fact_check import VerificationStatus, VerifiedArticle
@@ -138,7 +137,9 @@ def test_fact_check_consistent_freshness_with_fixed_clock(test_settings, mock_ll
     from datetime import datetime, timezone
 
     fixed_now = datetime(2026, 11, 24, 12, 0, 0, tzinfo=timezone.utc)
-    clock = lambda: fixed_now
+
+    def clock():
+        return fixed_now
 
     # Strict mode: boundary fresh passes, 1s past boundary fails
     strict_agent = FactCheckAgent(settings=test_settings, llm_client=mock_llm, clock=clock)

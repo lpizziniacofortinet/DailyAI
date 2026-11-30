@@ -2,9 +2,9 @@
 
 from datetime import datetime, timezone
 from enum import Enum
-import hashlib
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field, HttpUrl
+
+from pydantic import BaseModel, Field
 
 
 class DomainType(str, Enum):
@@ -44,6 +44,10 @@ class RawSourceItem(BaseModel):
     updated_at: Optional[str] = Field(default=None, description="Reported last-updated timestamp string")
     event_date: Optional[str] = Field(default=None, description="Reported event date string, distinct from publication date")
     date_unverified: bool = Field(default=False, description="True when publication date could not be verified")
+    injection_markers: List[str] = Field(
+        default_factory=list,
+        description="Instruction-like phrases detected in third-party content (set deterministically, not by the LLM)",
+    )
     domain: DomainType = Field(..., description="Target technology domain")
     raw_metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional crawler metadata")
 
@@ -63,7 +67,7 @@ class ArticleDraft(BaseModel):
     key_points: List[str] = Field(default_factory=list, description="Bullet points of key information")
     facts: List[str] = Field(default_factory=list, description="Verified or claimed factual assertions")
     opinions_or_speculation: List[str] = Field(default_factory=list, description="Speculative points or opinions")
-    
+
     source_url: str = Field(..., description="Direct link to primary source")
     original_source_name: str = Field(default="Unknown", description="Original publisher/organization")
     original_source_url: Optional[str] = Field(default=None, description="Original source URL if syndicated")
@@ -71,12 +75,21 @@ class ArticleDraft(BaseModel):
     updated_date: Optional[str] = Field(default=None, description="Last-updated date if distinct from publication date")
     event_date: Optional[str] = Field(default=None, description="Event date if distinct from publication date")
     date_unverified: bool = Field(default=False, description="True when publication date could not be verified")
-    
+    injection_markers: List[str] = Field(
+        default_factory=list,
+        description="Instruction-like phrases detected in third-party content (set deterministically, not by the LLM)",
+    )
+    synthesis_degraded: bool = Field(
+        default=False,
+        description="True when LLM synthesis failed and the draft was built directly from the raw item",
+    )
+    degradation_reason: Optional[str] = Field(default=None, description="Why synthesis was degraded")
+
     relevance_score: float = Field(default=0.8, ge=0.0, le=1.0, description="Estimated domain relevance")
     entities_mentioned: List[str] = Field(default_factory=list, description="Key entities (companies, models, orgs)")
     cve_identifiers: List[str] = Field(default_factory=list, description="CVE IDs if cybersecurity related")
     standards_mentioned: List[str] = Field(default_factory=list, description="Relevant technical standards (e.g. 3GPP Rel-17, ISO 26262)")
-    
+
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), description="Draft generation timestamp")
 
     @property

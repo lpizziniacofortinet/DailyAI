@@ -1,11 +1,12 @@
 """SMTP email delivery implementation with TLS/SSL encryption and multipart MIME."""
 
+import smtplib
+import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formatdate, make_msgid
-import smtplib
-import ssl
 from typing import List, Optional
+
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from dailyai.config import Settings, get_settings

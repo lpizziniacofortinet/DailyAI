@@ -1,11 +1,14 @@
 """Abstract base interface for LLM providers with structured output support."""
 
-from abc import ABC, abstractmethod
 import json
 import re
-from typing import Any, Dict, Optional, Type, TypeVar
+from abc import ABC, abstractmethod
+from typing import Optional, Type, TypeVar
+
 from pydantic import BaseModel
+
 from dailyai.logging_config import get_logger
+from dailyai.services.llm.usage import UsageMeter
 
 logger = get_logger("llm.base")
 
@@ -14,6 +17,19 @@ T = TypeVar("T", bound=BaseModel)
 
 class BaseLLMClient(ABC):
     """Abstract interface for LLM backends (Gemini, OpenAI, Mock, etc.)."""
+
+    _meter: Optional[UsageMeter] = None
+
+    @property
+    def meter(self) -> UsageMeter:
+        """Usage meter recording calls/tokens; shared across agents by the orchestrator."""
+        if self._meter is None:
+            self._meter = UsageMeter()
+        return self._meter
+
+    @meter.setter
+    def meter(self, value: UsageMeter) -> None:
+        self._meter = value
 
     @abstractmethod
     def generate_text(
@@ -43,7 +59,7 @@ class BaseLLMClient(ABC):
         match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", raw_text)
         if match:
             return match.group(1).strip()
-        
+
         # Look for { ... } or [ ... ]
         first_brace = raw_text.find("{")
         last_brace = raw_text.rfind("}")

@@ -2,6 +2,7 @@
 
 import os
 from typing import List, Optional
+
 import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential
 
@@ -36,7 +37,7 @@ class SerperSearchEngine(BaseSearchEngine):
         results: List[RawSourceItem] = []
         url = "https://google.serper.dev/news"
         headers = {
-            "X-API-KEY": self.api_key,
+            "X-API-KEY": self.api_key or "",
             "Content-Type": "application/json",
         }
         payload = {

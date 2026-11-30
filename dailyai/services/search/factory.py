@@ -1,13 +1,29 @@
 """Factory for instantiating search engines."""
 
-from typing import Optional
+from typing import List, Optional
+
 from dailyai.config import Settings, get_settings
 from dailyai.logging_config import get_logger
+from dailyai.models.article import DomainType, RawSourceItem
 from dailyai.services.search.base import BaseSearchEngine
 from dailyai.services.search.duckduckgo import DuckDuckGoSearchEngine
 from dailyai.services.search.mock import MockSearchEngine
 from dailyai.services.search.serper import SerperSearchEngine
 from dailyai.services.search.tavily import TavilySearchEngine
+
+
+class NoSearchEngine(BaseSearchEngine):
+    """Search engine that returns nothing, for RSS-only operation."""
+
+    def search(
+        self,
+        query: str,
+        domain: DomainType,
+        max_results: int = 5,
+        lookback_hours: int = 24,
+    ) -> List[RawSourceItem]:
+        return []
+
 
 logger = get_logger("search.factory")
 
@@ -38,8 +54,9 @@ def get_search_engine(settings: Optional[Settings] = None) -> BaseSearchEngine:
         return DuckDuckGoSearchEngine()
 
     if provider == "rss_only":
-        # Returns empty search engine so only RSS feed aggregator is used
-        return MockSearchEngine()
+        # No web search: only the curated RSS feeds are used. (This previously
+        # returned the mock engine, which injected demo items into real runs.)
+        return NoSearchEngine()
 
     logger.warning(f"Unknown search provider '{provider}', defaulting to DuckDuckGo.")
     return DuckDuckGoSearchEngine()

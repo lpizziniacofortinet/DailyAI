@@ -1,6 +1,7 @@
 """Integration tests for the end-to-end PipelineOrchestrator."""
 
 import pytest
+
 from dailyai.agents.fact_check_agent import FactCheckAgent
 from dailyai.agents.newsletter_agent import NewsletterAgent
 from dailyai.agents.research_agent import ResearchAgent
@@ -159,6 +160,7 @@ def test_pipeline_webhooks_awaited_without_active_event_loop_partial_and_persist
     """Without an active event loop, webhooks complete before report persistence and track partial success."""
     import asyncio
     from unittest.mock import patch
+
     from dailyai.services.delivery.base import DeliveryService
 
     completed_events = []
@@ -221,6 +223,7 @@ async def test_pipeline_webhooks_awaited_inside_active_event_loop(
     """When run() is called inside an already-running event loop, webhooks still complete before return & persistence."""
     import asyncio
     from unittest.mock import patch
+
     from dailyai.services.delivery.base import DeliveryService
 
     delivered = []
@@ -262,6 +265,7 @@ async def test_pipeline_webhooks_awaited_inside_active_event_loop(
 def test_pipeline_all_channels_failed_sets_failed_status(test_settings, mock_llm, mock_search, sqlite_store):
     """When all attempted delivery channels fail, aggregate status is FAILED."""
     from unittest.mock import patch
+
     from dailyai.services.delivery.base import BaseDeliveryChannel, DeliveryService
 
     class FailingChannel(BaseDeliveryChannel):

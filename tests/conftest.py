@@ -1,9 +1,9 @@
 """Shared pytest fixtures and test utilities."""
 
-import os
-from pathlib import Path
-from datetime import datetime, timezone
 import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
 import pytest
 from pydantic import SecretStr
 
@@ -39,6 +39,7 @@ def temp_output_dir():
 def test_settings(temp_db_path, temp_output_dir):
     """Provide isolated test Settings instance."""
     settings = Settings(
+        _env_file=None,  # never let a developer's local .env leak into tests
         llm_provider="mock",
         search_provider="mock",
         gemini_api_key=SecretStr("test-gemini-key"),

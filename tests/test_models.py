@@ -1,14 +1,10 @@
 """Unit tests for data models."""
 
 from datetime import datetime, timezone
-import pytest
 
 from dailyai.models.article import ArticleDraft, DomainType, RawSourceItem
 from dailyai.models.fact_check import (
-    ClaimCheck,
-    VerificationResult,
     VerificationStatus,
-    VerifiedArticle,
 )
 from dailyai.models.newsletter import Newsletter, NewsletterSection
 from dailyai.models.pipeline import AgentExecutionRecord, PipelineRunReport

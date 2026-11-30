@@ -1,8 +1,11 @@
-from abc import ABC, abstractmethod
+"""Base interfaces for newsletter delivery channels and webhook delivery services."""
 
-"""Base interface for newsletter delivery channels."""
-
+import logging
 from abc import ABC, abstractmethod
+from typing import Any, Dict, Optional
+
+import httpx
+
 from dailyai.models.newsletter import Newsletter
 
 
@@ -17,10 +20,6 @@ class BaseDeliveryChannel(ABC):
             True if delivery succeeded, False otherwise.
         """
         pass
-
-import httpx
-import logging
-from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 

@@ -103,6 +103,14 @@ class Settings(BaseSettings):
         le=1.0,
         description="Minimum credibility score required to pass verification",
     )
+    flagged_content_policy: Literal["reject", "caveat"] = Field(
+        default="reject",
+        description=(
+            "What to do with items containing generic instruction-like text (e.g. 'ignore previous "
+            "instructions'): 'reject' never publishes them; 'caveat' allows publication with an explicit "
+            "caveat and at most VERIFIED_WITH_CAVEATS. Pipeline-targeted payloads are always rejected."
+        ),
+    )
     max_articles_per_category: int = Field(
         default=4,
         ge=1,

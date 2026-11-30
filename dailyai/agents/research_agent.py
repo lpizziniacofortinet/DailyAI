@@ -28,8 +28,11 @@ from dailyai.temporal import (
 )
 from dailyai.untrusted import (
     UNTRUSTED_CONTENT_POLICY,
-    find_injection_markers,
+    describe_findings,
     is_pipeline_targeted,
+    raw_item_prompt_fields,
+    render_prompt_fields,
+    scan_prompt_fields,
     wrap_untrusted,
 )
 
@@ -185,13 +188,16 @@ class ResearchAgent(BaseAgent[Optional[Dict[str, Any]], List[ArticleDraft]]):
             if date_eval.date_unverified:
                 item = item.model_copy(update={"date_unverified": True})
 
-            # Prompt-injection tripwire on third-party text, before any LLM sees it.
-            markers = find_injection_markers(item.title, item.snippet)
+            # Prompt-injection tripwire on every field the prompt will include, before any LLM sees it.
+            findings = scan_prompt_fields(raw_item_prompt_fields(item))
+            markers = list(findings)
             if markers:
-                if self.settings.fact_check_strict_mode and is_pipeline_targeted(markers):
+                targeted = is_pipeline_targeted(markers)
+                if targeted or self.settings.flagged_content_policy == "reject":
+                    kind = "instructions aimed at the verification pipeline" if targeted else "instruction-like text"
                     reason = (
-                        "Source content contains instructions aimed at the verification pipeline "
-                        f"({', '.join(markers)}); quarantined before LLM processing."
+                        f"Source contains {kind} ({describe_findings(findings)}); "
+                        "quarantined before LLM processing."
                     )
                     self.logger.warning(f"Quarantining raw item '{item.title}' (INJECTION_SUSPECTED): {reason}")
                     self.last_quarantined_items.append(
@@ -222,14 +228,8 @@ class ResearchAgent(BaseAgent[Optional[Dict[str, Any]], List[ArticleDraft]]):
         now = self._now()
         today_str = now.strftime("%Y-%m-%d")
 
-        source_block = wrap_untrusted(
-            f"Raw Title: {raw_item.title}\n"
-            f"Reported Source: {raw_item.source_name}\n"
-            f"Source URL: {raw_item.url}\n"
-            f"Reported Date: {raw_item.published_at or 'Unknown / Unverified'}\n"
-            f"Content / Snippet:\n{raw_item.snippet}",
-            label="raw_news_item",
-        )
+        # Rendered from the same field list the tripwire scanned (single trust boundary).
+        source_block = wrap_untrusted(render_prompt_fields(raw_item_prompt_fields(raw_item)), label="raw_news_item")
         prompt = f"""
 You are the Research & Intelligence Agent for a daily technology intelligence briefing.
 Analyze the following raw technical news item from domain '{raw_item.domain.value}'.

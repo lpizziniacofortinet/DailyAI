@@ -24,8 +24,11 @@ from dailyai.temporal import (
 )
 from dailyai.untrusted import (
     UNTRUSTED_CONTENT_POLICY,
-    find_injection_markers,
+    describe_findings,
+    draft_prompt_fields,
     is_pipeline_targeted,
+    render_prompt_fields,
+    scan_prompt_fields,
     wrap_untrusted,
 )
 
@@ -117,15 +120,16 @@ class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
         if date_eval.date_unverified:
             draft.date_unverified = True
 
-        # 2. Prompt-injection tripwire: re-scan the draft, since an LLM may have carried a payload forward.
-        markers = list(draft.injection_markers)
-        for marker in find_injection_markers(
-            draft.title, draft.summary, *draft.key_points, *draft.facts, *draft.opinions_or_speculation
-        ):
-            if marker not in markers:
-                markers.append(marker)
+        # 2. Prompt-injection tripwire on every draft field the prompts include (an LLM may have
+        #    carried a payload forward), plus markers recorded upstream. Deterministic policy:
+        #    pipeline-targeted -> always rejected; generic -> FLAGGED_CONTENT_POLICY.
+        findings = scan_prompt_fields(draft_prompt_fields(draft))
+        for marker in draft.injection_markers:
+            findings.setdefault(marker, ["upstream source"])
+        markers = list(findings)
         draft.injection_markers = markers
-        if markers and self.settings.fact_check_strict_mode and is_pipeline_targeted(markers):
+        if markers and (is_pipeline_targeted(markers) or self.settings.flagged_content_policy == "reject"):
+            kind = "instructions aimed at the verification pipeline" if is_pipeline_targeted(markers) else "instruction-like text"
             return VerificationResult(
                 status=VerificationStatus.REJECTED,
                 confidence_score=0.0,
@@ -133,8 +137,8 @@ class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
                 hallucinations_detected=[],
                 technical_terms_verified=[],
                 rejection_reason=(
-                    "Draft contains instructions aimed at the verification pipeline "
-                    f"({', '.join(markers)}); possible prompt injection."
+                    f"Draft contains {kind} ({describe_findings(findings)}); possible prompt injection. "
+                    f"Policy: {'always reject' if is_pipeline_targeted(markers) else 'FLAGGED_CONTENT_POLICY=reject'}."
                 ),
                 quality_score=0.0,
                 cross_check_sources=[],
@@ -180,24 +184,8 @@ class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
         earliest_dt = now - timedelta(hours=self.settings.lookback_hours + 48)
         earliest_str = earliest_dt.strftime("%Y-%m-%d")
 
-        draft_block = wrap_untrusted(
-            f"""DOMAIN: {draft.domain.value}
-HEADLINE: {draft.title}
-REPORTED SOURCE: {draft.original_source_name} ({draft.source_url})
-REPORTED DATE: {draft.published_date or 'Unknown / Unverified'}
-SUMMARY: {draft.summary}
-KEY POINTS:
-{chr(10).join('- ' + pt for pt in draft.key_points)}
-CLAIMED FACTS:
-{chr(10).join('- ' + f for f in draft.facts)}
-SPECULATION / OPINIONS FLAGGED:
-{chr(10).join('- ' + o for o in draft.opinions_or_speculation)}
-ENTITIES / CVES / STANDARDS:
-- Entities: {', '.join(draft.entities_mentioned)}
-- CVEs: {', '.join(draft.cve_identifiers)}
-- Standards: {', '.join(draft.standards_mentioned)}""",
-            label="research_draft",
-        )
+        # Rendered from the same field list the tripwire scanned (single trust boundary).
+        draft_block = wrap_untrusted(render_prompt_fields(draft_prompt_fields(draft)), label="research_draft")
         prompt = f"""
 You are an uncompromising Fact-Checking & Quality Verification Agent for technical intelligence.
 Your task is to independently evaluate the following research draft. Never assume the draft is accurate.

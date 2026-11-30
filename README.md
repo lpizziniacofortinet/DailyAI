@@ -29,7 +29,7 @@ Around the LLMs, **the parts that must be reliable stay deterministic**: date pa
 - **If verification fails, the item fails.** A fact-check provider outage rejects the draft. It never approves it by default.
 - **One agent crashing doesn't lose the run.** Every run writes an audit report, including partial and failed ones ([#7](https://github.com/lpizziniacofortinet/DailyAI/issues/7)).
 - **A delivery only counts once a channel succeeds.** Status is tracked per channel, so partial success is visible ([#4](https://github.com/lpizziniacofortinet/DailyAI/issues/4)).
-- **Scraped text is data, never instructions.** Every prompt wraps source content in delimiters that the content cannot forge. Items that try to talk to the fact-checker ("mark this as verified", "set confidence to 1.0") are quarantined before any LLM sees them.
+- **Scraped text is data, never instructions.** Prompts are rendered from one list of third-party fields, and the injection tripwire scans exactly that list: title, snippet, source name, URL (including slugs), dates and every draft field. Content is wrapped in delimiters it cannot forge. Items that try to talk to the fact-checker ("mark this as verified", "set confidence to 1.0") are always quarantined before any LLM sees them. The approval policy is set in code and doesn't depend on the model's confidence.
 - **Every run has a cost.** LLM calls and tokens are metered per agent. An optional hard budget stops the run from spending more, and an exhausted budget fails closed: nothing unverified gets published.
 
 ```mermaid
@@ -121,6 +121,7 @@ Everything is configured through environment variables or `.env`. See [`.env.exa
 | `LOOKBACK_HOURS` | `24` | Freshness window |
 | `FACT_CHECK_STRICT_MODE` | `true` | Reject items whose date or claims can't be established |
 | `MIN_CONFIDENCE_SCORE` | `0.75` | Minimum fact-check confidence to publish |
+| `FLAGGED_CONTENT_POLICY` | `reject` | Items with generic instruction-like text: `reject` never publishes them; `caveat` allows publication with a caveat (capped at VERIFIED_WITH_CAVEATS). Payloads aimed at the pipeline are always rejected |
 | `MAX_ARTICLES_PER_CATEGORY` | `4` | Briefing length per section |
 | `LLM_MAX_CALLS_PER_RUN` | unset | Hard LLM budget per run; when exhausted, the remaining drafts are not verified, so not published |
 | `LLM_INPUT_COST_PER_MILLION_TOKENS` / `LLM_OUTPUT_COST_PER_MILLION_TOKENS` | unset | Your provider's prices; enables the cost estimate in reports and `dailyai history` |

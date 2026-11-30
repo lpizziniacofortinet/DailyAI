@@ -39,17 +39,28 @@ class UsageMeter:
         self.output_cost_per_million = output_cost_per_million
         self.stage = "unattributed"
         self._by_stage: Dict[str, LLMUsage] = {}
+        self._reserved_calls = 0
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ budget
-    def _total_calls(self) -> int:
-        return sum(u.calls for u in self._by_stage.values())
+    def reserve_call(self) -> str:
+        """Atomically reserve one call against the budget and return the stage it is charged to.
 
-    def check_budget(self) -> None:
-        if self.max_calls is not None and self._total_calls() >= self.max_calls:
-            raise LLMBudgetExceededError(
-                f"LLM call budget of {self.max_calls} per run exhausted (stage '{self.stage}')"
-            )
+        Check-and-reserve happens under one lock, so concurrent callers can never
+        exceed ``max_calls`` between the check and the provider request.
+        """
+        with self._lock:
+            if self.max_calls is not None and self._reserved_calls >= self.max_calls:
+                raise LLMBudgetExceededError(
+                    f"LLM call budget of {self.max_calls} per run exhausted (stage '{self.stage}')"
+                )
+            self._reserved_calls += 1
+            return self.stage
+
+    @property
+    def remaining_calls(self) -> Optional[int]:
+        with self._lock:
+            return None if self.max_calls is None else max(0, self.max_calls - self._reserved_calls)
 
     # --------------------------------------------------------------- recording
     def _cost(self, input_tokens: int, output_tokens: int) -> Optional[float]:
@@ -68,7 +79,9 @@ class UsageMeter:
         *,
         estimated: bool = False,
         failed: bool = False,
+        stage: Optional[str] = None,
     ) -> None:
+        """Record the outcome of a call (normally one reserved via ``reserve_call``)."""
         entry = LLMUsage(
             calls=1,
             failed_calls=1 if failed else 0,
@@ -78,7 +91,7 @@ class UsageMeter:
             estimated_cost_usd=self._cost(input_tokens, output_tokens),
         )
         with self._lock:
-            self._by_stage.setdefault(self.stage, LLMUsage()).add(entry)
+            self._by_stage.setdefault(stage or self.stage, LLMUsage()).add(entry)
 
     def metered_call(
         self,
@@ -92,11 +105,11 @@ class UsageMeter:
         ``usage_from_response`` returns ``(input_tokens, output_tokens)`` when the
         provider reports usage, otherwise ``None`` and tokens are estimated.
         """
-        self.check_budget()
+        stage = self.reserve_call()  # raises before any provider request when the budget is spent
         try:
             response = call()
         except Exception:
-            self.record(estimate_tokens(prompt_text), 0, estimated=True, failed=True)
+            self.record(estimate_tokens(prompt_text), 0, estimated=True, failed=True, stage=stage)
             raise
         reported = None
         try:
@@ -104,13 +117,13 @@ class UsageMeter:
         except Exception:
             reported = None
         if reported and all(isinstance(v, int) for v in reported):
-            self.record(reported[0], reported[1])
+            self.record(reported[0], reported[1], stage=stage)
         else:
             try:
                 out_text = response_text(response)
             except Exception:
                 out_text = ""
-            self.record(estimate_tokens(prompt_text), estimate_tokens(out_text), estimated=True)
+            self.record(estimate_tokens(prompt_text), estimate_tokens(out_text), estimated=True, stage=stage)
         return response
 
     # ---------------------------------------------------------------- reading

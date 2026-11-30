@@ -113,3 +113,65 @@ def test_exhausted_budget_never_approves_unverified_drafts(test_settings, sqlite
     # Research used the whole budget, so fact-checking could not run: nothing may be approved.
     assert report.articles_verified == 0
     assert newsletter is None or newsletter.total_articles == 0
+
+
+def test_budget_is_atomic_under_concurrency():
+    """Concurrent callers at the boundary must never push provider calls past max_calls."""
+    import threading
+    import time
+
+    max_calls, workers = 5, 20
+    meter = UsageMeter(max_calls=max_calls)
+    barrier = threading.Barrier(workers)
+    provider_hits = []
+    hits_lock = threading.Lock()
+    blocked = []
+
+    def provider():
+        with hits_lock:
+            provider_hits.append(1)
+        time.sleep(0.01)  # widen the race window between reserve and record
+        return _reported(1, 1)
+
+    def worker():
+        barrier.wait()
+        try:
+            meter.metered_call(provider, "p", lambda r: r.usage, lambda r: r.text)
+        except LLMBudgetExceededError:
+            blocked.append(1)
+
+    threads = [threading.Thread(target=worker) for _ in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert len(provider_hits) == max_calls
+    assert len(blocked) == workers - max_calls
+    assert meter.total().calls == max_calls
+    assert meter.remaining_calls == 0
+
+
+def test_failed_call_still_consumes_its_reservation():
+    meter = UsageMeter(max_calls=1)
+
+    def boom():
+        raise RuntimeError("provider down")
+
+    with pytest.raises(RuntimeError):
+        meter.metered_call(boom, "p", lambda r: None, lambda r: "")
+    with pytest.raises(LLMBudgetExceededError):
+        meter.metered_call(lambda: _reported(1, 1), "p", lambda r: r.usage, lambda r: r.text)
+
+
+def test_usage_is_charged_to_the_stage_that_reserved_the_call():
+    meter = UsageMeter()
+    meter.stage = "research"
+
+    def provider():
+        meter.stage = "fact_check"  # stage switches while the call is in flight
+        return _reported(10, 1)
+
+    meter.metered_call(provider, "p", lambda r: r.usage, lambda r: r.text)
+    assert meter.stage_usage("research").calls == 1
+    assert meter.stage_usage("fact_check").calls == 0

@@ -1,11 +1,12 @@
 """Configuration management for DailyAI using Pydantic Settings."""
 
+import json
 from pathlib import Path
-from typing import List, Literal, Optional, Union
+from typing import Annotated, List, Literal, Optional, Union
 from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -172,7 +173,9 @@ class Settings(BaseSettings):
         default="DailyAI Intelligence <noreply@dailyai.local>",
         description="Sender email address",
     )
-    email_recipients: List[str] = Field(
+    # NoDecode: pydantic-settings would otherwise json.loads() list fields from env/.env,
+    # so the documented comma-separated form ("a@x.com,b@x.com") crashed at startup.
+    email_recipients: Annotated[List[str], NoDecode] = Field(
         default_factory=lambda: ["subscriber@example.com"],
         description="List of recipient email addresses",
     )
@@ -292,8 +295,15 @@ class Settings(BaseSettings):
     def parse_email_recipients(cls, v: Union[str, List[str]]) -> List[str]:
         """Allow comma-separated strings or python lists for email recipients."""
         if isinstance(v, str):
-            parts = [addr.strip() for addr in v.split(",") if addr.strip()]
-            return parts if parts else ["subscriber@example.com"]
+            text = v.strip()
+            if text.startswith("["):  # also accept a JSON list: ["a@x.com", "b@x.com"]
+                try:
+                    v = json.loads(text)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("EMAIL_RECIPIENTS looks like a JSON list but is not valid JSON") from exc
+            else:
+                parts = [addr.strip().strip('"').strip("'") for addr in text.split(",") if addr.strip()]
+                return parts if parts else ["subscriber@example.com"]
         if isinstance(v, list):
             return [str(item).strip() for item in v if str(item).strip()]
         return ["subscriber@example.com"]

@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional
+
 from dailyai.logging_config import get_logger
 from dailyai.models.article import DomainType, RawSourceItem
 from dailyai.services.search.base import BaseSearchEngine

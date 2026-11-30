@@ -6,12 +6,12 @@ multi-channel webhook delivery, and enforcing explicit failure boundaries.
 """
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
 import re
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Literal, Optional, Tuple, Type
 
 from dailyai.agents.base import AgentResult
 from dailyai.agents.fact_check_agent import FactCheckAgent
@@ -165,7 +165,7 @@ async def distribute_results(
         tasks = [service.deliver(data) for service in services]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        for service, result in zip(services, results):
+        for service, result in zip(services, results, strict=True):
             channel = _resolve_webhook_channel_name(service)
             completed_at = datetime.now(timezone.utc)
             if isinstance(result, Exception):
@@ -430,6 +430,7 @@ class PipelineOrchestrator:
             )
 
         has_partial_agent = any(r.status == "PARTIAL_SUCCESS" for r in agent_records)
+        run_status: Literal["SUCCESS", "PARTIAL", "FAILED"]
         if had_stage_failure or newsletter is None or delivery_status == DeliveryStatus.FAILED.value:
             run_status = "FAILED"
             is_success = False

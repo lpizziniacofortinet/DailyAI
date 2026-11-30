@@ -1,9 +1,7 @@
 """CLI interface for DailyAI Autonomous Pipeline."""
 
-import os
-from pathlib import Path
-import sys
 from typing import Optional
+
 import click
 from rich.console import Console
 from rich.panel import Panel

@@ -1,9 +1,6 @@
 """Unit tests for Agent 3 — Newsletter & Delivery Agent."""
 
-import pytest
 from dailyai.agents.newsletter_agent import NewsletterAgent
-from dailyai.models.article import DomainType
-from dailyai.models.fact_check import VerificationResult, VerificationStatus, VerifiedArticle
 from dailyai.models.newsletter import Newsletter
 from dailyai.services.delivery.mock import MockDeliveryChannel
 

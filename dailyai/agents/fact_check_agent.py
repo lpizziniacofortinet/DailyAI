@@ -1,5 +1,5 @@
-from datetime import datetime, timezone, timedelta
 import re
+from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
 from dailyai.agents.base import BaseAgent
@@ -15,20 +15,18 @@ from dailyai.services.llm.base import BaseLLMClient
 from dailyai.services.llm.factory import get_llm_client
 from dailyai.services.search.base import BaseSearchEngine
 from dailyai.services.search.factory import get_search_engine
+from dailyai.temporal import (
+    Clock,
+    DateEvaluationStatus,
+    evaluate_publication_date,
+    utc_now,
+)
 from dailyai.untrusted import (
     UNTRUSTED_CONTENT_POLICY,
     find_injection_markers,
     is_pipeline_targeted,
     wrap_untrusted,
 )
-from dailyai.temporal import (
-    Clock,
-    DateEvaluationStatus,
-    evaluate_publication_date,
-    is_article_outdated,
-    utc_now,
-)
-
 
 CVE_REGEX = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
 STANDARD_REGEX = re.compile(

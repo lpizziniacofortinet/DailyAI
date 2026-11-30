@@ -3,7 +3,9 @@
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
+
 from pydantic import BaseModel, Field
+
 from dailyai.models.article import DomainType
 
 
@@ -86,12 +88,12 @@ class PipelineRunReport(BaseModel):
     started_at: datetime = Field(..., description="Pipeline start timestamp")
     finished_at: datetime = Field(..., description="Pipeline completion timestamp")
     duration_seconds: float = Field(..., description="Total pipeline runtime in seconds")
-    
+
     drafts_collected: int = Field(default=0, description="Number of drafts produced by Agent 1")
     articles_verified: int = Field(default=0, description="Number of drafts approved by Agent 2")
     articles_rejected: int = Field(default=0, description="Number of drafts rejected by Agent 2")
     articles_published: int = Field(default=0, description="Number of articles included in newsletter")
-    
+
     domain_breakdown: Dict[DomainType, int] = Field(
         default_factory=dict,
         description="Published articles per domain",

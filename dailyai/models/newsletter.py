@@ -2,7 +2,9 @@
 
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
+
 from pydantic import BaseModel, Field
+
 from dailyai.models.article import DomainType
 from dailyai.models.fact_check import VerifiedArticle
 from dailyai.models.pipeline import ChannelDeliveryOutcome

@@ -1,6 +1,7 @@
 """Factory for initializing configured LLM client."""
 
 from typing import Optional
+
 from dailyai.config import Settings, get_settings
 from dailyai.logging_config import get_logger
 from dailyai.services.llm.base import BaseLLMClient

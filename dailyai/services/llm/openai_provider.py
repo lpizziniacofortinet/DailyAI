@@ -1,7 +1,8 @@
 """OpenAI and OpenAI-compatible LLM provider implementation."""
 
 import os
-from typing import Optional, Type, TypeVar
+from typing import Any, List, Optional, Type, TypeVar
+
 from pydantic import BaseModel
 from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
@@ -73,7 +74,7 @@ class OpenAILLMClient(BaseLLMClient):
         temperature: float = 0.2,
     ) -> str:
         """Generate text using OpenAI API."""
-        messages = []
+        messages: List[Any] = []
         if system_instruction:
             messages.append({"role": "system", "content": system_instruction})
         messages.append({"role": "user", "content": prompt})
@@ -105,7 +106,7 @@ class OpenAILLMClient(BaseLLMClient):
         temperature: float = 0.1,
     ) -> T:
         """Generate structured output validated against a Pydantic model."""
-        messages = []
+        messages: List[Any] = []
         sys_text = (
             "You are a structured data extraction engine. "
             "You MUST respond ONLY with valid JSON conforming to the requested schema. "
@@ -141,7 +142,7 @@ class OpenAILLMClient(BaseLLMClient):
             logger.debug(f"OpenAI beta parse fell back to json_object mode: {e}")
 
         # Fallback to standard chat completions with json_object
-        response = self.meter.metered_call(
+        fallback = self.meter.metered_call(
             lambda: self.client.chat.completions.create(
                 model=self.model_name,
                 messages=messages,
@@ -152,5 +153,5 @@ class OpenAILLMClient(BaseLLMClient):
             usage_from_response=_openai_usage,
             response_text=_openai_text,
         )
-        raw_text = response.choices[0].message.content or "{}"
+        raw_text = fallback.choices[0].message.content or "{}"
         return self._parse_pydantic_from_json_text(raw_text, response_model)

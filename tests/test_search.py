@@ -1,6 +1,5 @@
 """Unit tests for search and RSS services."""
 
-import pytest
 from dailyai.models.article import DomainType
 from dailyai.services.search.factory import get_search_engine
 from dailyai.services.search.mock import MockSearchEngine
@@ -10,7 +9,7 @@ from dailyai.services.search.rss import clean_html_summary
 def test_mock_search_engine():
     """Verify MockSearchEngine returns domain-appropriate items."""
     engine = MockSearchEngine()
-    
+
     ai_hits = engine.search("AI LLM reasoning", DomainType.AI, max_results=2)
     assert len(ai_hits) == 2
     assert ai_hits[0].domain == DomainType.AI

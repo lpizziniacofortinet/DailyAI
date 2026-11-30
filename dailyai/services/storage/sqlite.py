@@ -1,22 +1,22 @@
 """SQLite implementation of persistent deduplication and audit storage."""
 
-from datetime import datetime, timezone
 import difflib
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 from dailyai.logging_config import get_logger
 from dailyai.models.pipeline import PipelineRunReport
 from dailyai.services.storage.base import BaseDeduplicationStore
 
 logger = get_logger("storage.sqlite")
 
-
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 TRACKING_PARAMS = {
     "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
@@ -76,7 +76,7 @@ class SQLiteDeduplicationStore(BaseDeduplicationStore):
         cursor = self._conn.cursor()
         # Enable WAL mode for better concurrency
         cursor.execute("PRAGMA journal_mode=WAL;")
-        
+
         # Table: Seen URLs (during research phase)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS seen_urls (
@@ -126,12 +126,12 @@ class SQLiteDeduplicationStore(BaseDeduplicationStore):
         """Check if URL exists in published_articles or seen_urls."""
         url_hash = compute_url_hash(url)
         cursor = self._conn.cursor()
-        
+
         # Check published articles first
         cursor.execute("SELECT 1 FROM published_articles WHERE url_hash = ?", (url_hash,))
         if cursor.fetchone():
             return True
-            
+
         # Check seen URLs
         cursor.execute("SELECT 1 FROM seen_urls WHERE url_hash = ?", (url_hash,))
         return cursor.fetchone() is not None
@@ -145,11 +145,11 @@ class SQLiteDeduplicationStore(BaseDeduplicationStore):
         cursor = self._conn.cursor()
         # Retrieve recent published titles (last 30 days)
         cursor.execute("""
-            SELECT normalized_title FROM published_articles 
+            SELECT normalized_title FROM published_articles
             ORDER BY published_at DESC LIMIT 200
         """)
         rows = cursor.fetchall()
-        
+
         for row in rows:
             prev_title = row["normalized_title"]
             ratio = difflib.SequenceMatcher(None, norm_title, prev_title).ratio()
@@ -190,7 +190,7 @@ class SQLiteDeduplicationStore(BaseDeduplicationStore):
         cursor = self._conn.cursor()
         cursor.execute(
             """
-            INSERT OR REPLACE INTO published_articles 
+            INSERT OR REPLACE INTO published_articles
             (url_hash, original_url, normalized_title, title, domain, newsletter_id, published_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
@@ -203,8 +203,8 @@ class SQLiteDeduplicationStore(BaseDeduplicationStore):
         cursor = self._conn.cursor()
         cursor.execute(
             """
-            INSERT OR REPLACE INTO pipeline_runs 
-            (run_id, started_at, finished_at, duration_seconds, drafts_collected, 
+            INSERT OR REPLACE INTO pipeline_runs
+            (run_id, started_at, finished_at, duration_seconds, drafts_collected,
              articles_verified, articles_rejected, articles_published, delivery_status, is_success, report_json)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,

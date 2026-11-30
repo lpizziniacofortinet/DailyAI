@@ -1,16 +1,16 @@
 """Factory for instantiating search engines."""
 
-from typing import Optional
+from typing import List, Optional
+
 from dailyai.config import Settings, get_settings
 from dailyai.logging_config import get_logger
-from typing import List
-
 from dailyai.models.article import DomainType, RawSourceItem
 from dailyai.services.search.base import BaseSearchEngine
 from dailyai.services.search.duckduckgo import DuckDuckGoSearchEngine
 from dailyai.services.search.mock import MockSearchEngine
 from dailyai.services.search.serper import SerperSearchEngine
 from dailyai.services.search.tavily import TavilySearchEngine
+
 
 class NoSearchEngine(BaseSearchEngine):
     """Search engine that returns nothing, for RSS-only operation."""

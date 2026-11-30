@@ -1,5 +1,7 @@
 from typing import Any, Dict
+
 from dailyai.services.delivery.base import DeliveryService
+
 
 class TeamsDeliveryService(DeliveryService):
     channel_name = "teams"
@@ -13,7 +15,7 @@ class TeamsDeliveryService(DeliveryService):
         content = data.get("content", "")
 
         # Construct the deeply nested Adaptive Card component
-        adaptive_card = {
+        adaptive_card: Dict[str, Any] = {
             "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
             "type": "AdaptiveCard",
             "version": "1.2", # Utilized for maximum cross-tenant compatibility

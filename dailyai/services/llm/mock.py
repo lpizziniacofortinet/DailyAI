@@ -1,9 +1,11 @@
 """Mock LLM client for deterministic unit testing, local demos, and offline modes."""
 
-from datetime import datetime, timezone
 import re
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Type, TypeVar
+
 from pydantic import BaseModel
+
 from dailyai.logging_config import get_logger
 from dailyai.services.llm.base import BaseLLMClient
 

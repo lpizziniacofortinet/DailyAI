@@ -1,10 +1,12 @@
 """Abstract base interface for LLM providers with structured output support."""
 
-from abc import ABC, abstractmethod
 import json
 import re
-from typing import Any, Dict, Optional, Type, TypeVar
+from abc import ABC, abstractmethod
+from typing import Optional, Type, TypeVar
+
 from pydantic import BaseModel
+
 from dailyai.logging_config import get_logger
 from dailyai.services.llm.usage import UsageMeter
 
@@ -57,7 +59,7 @@ class BaseLLMClient(ABC):
         match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", raw_text)
         if match:
             return match.group(1).strip()
-        
+
         # Look for { ... } or [ ... ]
         first_brace = raw_text.find("{")
         last_brace = raw_text.rfind("}")

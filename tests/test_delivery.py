@@ -1,13 +1,18 @@
 """Unit tests for delivery channels (SMTP and FileExport)."""
 
-from pathlib import Path
 from unittest.mock import MagicMock, patch
+
+import httpx
 import pytest
+import respx
 
 from dailyai.models.article import DomainType
 from dailyai.models.newsletter import Newsletter, NewsletterSection
+from dailyai.pipeline.orchestrator import distribute_results
+from dailyai.services.delivery.discord import DiscordDeliveryService
 from dailyai.services.delivery.email_smtp import SMTPEmailDelivery
 from dailyai.services.delivery.file_export import FileExportDelivery
+from dailyai.services.delivery.slack import SlackDeliveryService
 
 
 @pytest.fixture
@@ -65,7 +70,7 @@ def test_smtp_delivery_enabled(mock_smtp_class, test_settings, mock_newsletter):
     test_settings.email_enabled = True
     test_settings.smtp_use_tls = True
     test_settings.smtp_username = "bot@dailyai.local"
-    
+
     mock_server = MagicMock()
     mock_smtp_class.return_value.__enter__.return_value = mock_server
 
@@ -76,11 +81,7 @@ def test_smtp_delivery_enabled(mock_smtp_class, test_settings, mock_newsletter):
     assert mock_smtp_class.called
     assert mock_server.send_message.called
 
-import respx
-import httpx
-from dailyai.services.delivery.discord import DiscordDeliveryService
-from dailyai.services.delivery.slack import SlackDeliveryService
-from dailyai.pipeline.orchestrator import distribute_results
+
 
 @pytest.fixture
 def sample_data():
@@ -138,6 +139,7 @@ async def test_orchestrator_fault_isolation(sample_data):
 async def test_distribute_results_closes_all_clients_on_exception(sample_data):
     """Ensure all DeliveryService clients are closed even when one raises an unexpected exception."""
     from unittest.mock import AsyncMock
+
     from dailyai.services.delivery.teams import TeamsDeliveryService
 
     discord_svc = DiscordDeliveryService("https://discord.com/api/webhooks/secret-123")

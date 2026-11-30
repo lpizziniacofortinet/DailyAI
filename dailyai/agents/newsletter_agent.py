@@ -5,9 +5,9 @@ text newsletters, executes email delivery, and archives publication records to
 prevent future duplicates.
 """
 
-from datetime import datetime, timezone
-from typing import Dict, List, Optional
 import uuid
+from datetime import datetime, timezone
+from typing import List, Optional
 
 from dailyai.agents.base import BaseAgent
 from dailyai.config import Settings, get_settings
@@ -21,10 +21,10 @@ from dailyai.services.delivery.file_export import FileExportDelivery
 from dailyai.services.delivery.mock import MockDeliveryChannel
 from dailyai.services.llm.base import BaseLLMClient
 from dailyai.services.llm.factory import get_llm_client
-from dailyai.untrusted import UNTRUSTED_CONTENT_POLICY, wrap_untrusted
 from dailyai.services.storage.base import BaseDeduplicationStore
 from dailyai.services.storage.sqlite import SQLiteDeduplicationStore
 from dailyai.templates import get_template_environment
+from dailyai.untrusted import UNTRUSTED_CONTENT_POLICY, wrap_untrusted
 
 
 class NewsletterAgent(BaseAgent[List[VerifiedArticle], Newsletter]):

@@ -4,19 +4,13 @@ Collects, deduplicates, and synthesizes the latest authoritative news and techni
 developments in Artificial Intelligence, Cybersecurity, and V2X technologies.
 """
 
-from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional
 import uuid
+from datetime import datetime
+from typing import Any, Dict, List, Optional
 
 from dailyai.agents.base import BaseAgent
 from dailyai.config import Settings, get_settings
 from dailyai.models.article import ArticleDraft, DomainType, RawSourceItem
-from dailyai.untrusted import (
-    UNTRUSTED_CONTENT_POLICY,
-    find_injection_markers,
-    is_pipeline_targeted,
-    wrap_untrusted,
-)
 from dailyai.services.llm.base import BaseLLMClient
 from dailyai.services.llm.factory import get_llm_client
 from dailyai.services.search.base import BaseSearchEngine
@@ -31,7 +25,12 @@ from dailyai.temporal import (
     is_article_outdated,
     utc_now,
 )
-
+from dailyai.untrusted import (
+    UNTRUSTED_CONTENT_POLICY,
+    find_injection_markers,
+    is_pipeline_targeted,
+    wrap_untrusted,
+)
 
 # Domain-specific search query templates for discovering recent authoritative developments
 DOMAIN_SEARCH_QUERIES: Dict[DomainType, List[str]] = {

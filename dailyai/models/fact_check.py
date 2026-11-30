@@ -2,8 +2,10 @@
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
+
 from pydantic import BaseModel, Field
+
 from dailyai.models.article import ArticleDraft, DomainType
 
 
@@ -78,7 +80,7 @@ class VerifiedArticle(BaseModel):
     """Article that has undergone independent verification by Agent 2."""
     draft: ArticleDraft = Field(..., description="Original draft from Agent 1")
     verification: VerificationResult = Field(..., description="Verification evaluation report")
-    
+
     final_headline: str = Field(..., description="Validated, non-sensational headline")
     final_summary: str = Field(..., description="Factual, refined summary")
     impact_analysis: str = Field(
@@ -89,7 +91,7 @@ class VerifiedArticle(BaseModel):
         default_factory=list,
         description="Explicit warnings or context regarding speculation or early stage claims",
     )
-    
+
     relevance_rank: int = Field(
         default=1,
         ge=1,

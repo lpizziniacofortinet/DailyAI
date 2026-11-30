@@ -3,7 +3,8 @@
 import logging
 import os
 import sys
-from typing import Optional
+from typing import List, Optional
+
 from rich.console import Console
 from rich.logging import RichHandler
 
@@ -36,7 +37,7 @@ def setup_logging(
 
     root_logger.setLevel(numeric_level)
 
-    handlers = []
+    handlers: List[logging.Handler] = []
 
     if rich_console:
         console_handler = RichHandler(

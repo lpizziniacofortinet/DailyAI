@@ -1,6 +1,7 @@
 """Jinja2 email templates."""
 
 from pathlib import Path
+
 from jinja2 import Environment, FileSystemLoader
 
 TEMPLATE_DIR = Path(__file__).parent

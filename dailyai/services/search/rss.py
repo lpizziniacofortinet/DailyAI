@@ -1,11 +1,12 @@
 """Curated RSS feeds aggregator for authoritative domain intelligence."""
 
-from datetime import datetime, timezone, timedelta
 import email.utils
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
-from bs4 import BeautifulSoup
+
 import feedparser
+from bs4 import BeautifulSoup
 
 from dailyai.logging_config import get_logger
 from dailyai.models.article import DomainType, RawSourceItem

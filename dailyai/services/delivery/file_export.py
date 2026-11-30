@@ -1,9 +1,9 @@
 """File export delivery service for archiving newsletters and previews."""
 
-import json
 import os
 from pathlib import Path
 from typing import Optional, Union
+
 from dailyai.config import Settings, get_settings
 from dailyai.logging_config import get_logger
 from dailyai.models.newsletter import Newsletter

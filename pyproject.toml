@@ -64,3 +64,24 @@ include = ["dailyai*"]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 python_files = ["test_*.py"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+# Errors, pyflakes, warnings, import order, bugbear and pyupgrade.
+select = ["E", "W", "F", "I", "B", "UP"]
+# Long prompt templates and log messages are intentional; revisit if `ruff format` is adopted.
+# UP006/UP007/UP035/UP045 (typing.Optional/List -> X | None, list) are style-only;
+# deferred to keep diffs reviewable, can be adopted in one mechanical pass later.
+ignore = ["E501", "UP006", "UP007", "UP035", "UP045"]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest fixtures are injected by name and look like redefinitions.
+"tests/**" = ["F811"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+warn_unused_ignores = true

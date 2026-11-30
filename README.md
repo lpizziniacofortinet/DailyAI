@@ -140,12 +140,14 @@ docs/              action plan and design notes
 
 ```bash
 pip install -e ".[dev]"
-pytest                       # whole suite, offline
-pytest --cov=dailyai         # with coverage
-ruff check dailyai tests     # lint (not blocking in CI yet, see #8)
+pytest                                   # whole suite, offline
+pytest --cov=dailyai --cov-fail-under=75 # with the CI coverage floor
+ruff check dailyai tests                 # lint
+mypy dailyai                             # type check
+UPDATE_SNAPSHOTS=1 pytest tests/test_newsletter_snapshot.py  # after an intended newsletter change
 ```
 
-CI runs the test suite on Python 3.10–3.12 and checks that the package builds, on every push and pull request.
+On every push and pull request, CI runs the tests on Python 3.10–3.12 with a coverage floor, ruff, mypy, the offline demo and a package build. All of them are blocking.
 
 ## Honest status and known limitations
 

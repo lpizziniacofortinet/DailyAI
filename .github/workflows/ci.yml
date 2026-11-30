@@ -29,8 +29,8 @@ jobs:
           LLM_PROVIDER: mock
           SEARCH_PROVIDER: mock
           EMAIL_ENABLED: "false"
-        # Coverage floor set just below the 77% baseline (2026-11-30); raise it as tests grow.
-        run: pytest --cov=dailyai --cov-report=term-missing --cov-fail-under=75
+        # Coverage floor just below the current 80% (2026-11-30); raise it as tests grow.
+        run: pytest --cov=dailyai --cov-report=term-missing --cov-fail-under=78
       - name: Offline demo runs
         env:
           LLM_PROVIDER: mock

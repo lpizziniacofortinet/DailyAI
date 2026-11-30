@@ -73,7 +73,7 @@ The sequence below manages dependencies. Some engineering work can proceed in pa
 - Consolidate configuration and remove hidden module-level delivery configuration.
 - Make the test suite deterministic and independent of live search, LLM credentials, and real delivery endpoints.
 - Lock in the current newsletter as a regression target: golden-output snapshot tests of the rendered HTML/text from fixed fixtures, added **before** #11 changes the models.
-- Baseline as of 2026-11-30: tests, a 75% coverage floor (baseline 77%), ruff (E/W/F/I/B/UP, with style-only typing rewrites deferred) and mypy all block CI.
+- Baseline as of 2026-11-30: tests, a 78% coverage floor (current 80%), ruff (E/W/F/I/B/UP, with style-only typing rewrites deferred) and mypy all block CI.
 
 **Exit criteria:** pull requests have repeatable automated quality checks; configuration is injected consistently across pipeline components.
 

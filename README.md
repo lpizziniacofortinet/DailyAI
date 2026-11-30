@@ -157,7 +157,7 @@ docs/              action plan and design notes
 ```bash
 pip install -e ".[dev]"
 pytest                                   # whole suite, offline
-pytest --cov=dailyai --cov-fail-under=75 # with the CI coverage floor
+pytest --cov=dailyai --cov-fail-under=78 # with the CI coverage floor
 ruff check dailyai tests                 # lint
 mypy dailyai                             # type check
 UPDATE_SNAPSHOTS=1 pytest tests/test_newsletter_snapshot.py  # after an intended newsletter change

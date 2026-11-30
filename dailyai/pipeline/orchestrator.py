@@ -17,7 +17,7 @@ from dailyai.agents.base import AgentResult
 from dailyai.agents.fact_check_agent import FactCheckAgent
 from dailyai.agents.newsletter_agent import NewsletterAgent
 from dailyai.agents.research_agent import ResearchAgent
-from dailyai.config import Settings, get_settings, settings as delivery_settings
+from dailyai.config import Settings, get_settings
 from dailyai.logging_config import get_logger
 from dailyai.models.article import DomainType
 from dailyai.models.newsletter import Newsletter
@@ -43,6 +43,7 @@ _SECRET_PATTERNS = [
     (re.compile(r"(Bearer\s+)[A-Za-z0-9._\-+/=]+", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"(https://discord\.com/api/webhooks/)[^\s'\"<>]+", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"(https://hooks\.slack\.com/services/)[^\s'\"<>]+", re.IGNORECASE), r"\1[REDACTED]"),
+    (re.compile(r"(https://[A-Za-z0-9.\-]+\.webhook\.office\.com/)[^\s'\"<>]+", re.IGNORECASE), r"\1[REDACTED]"),
     (re.compile(r"\b(api[_-]?key|token|secret|password)\s*([=:])\s*[^\s,'\"<>]+", re.IGNORECASE), r"\1\2[REDACTED]"),
     (re.compile(r"\bsk-[A-Za-z0-9_\-]{10,}\b"), "[REDACTED]"),
     (re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}\b"), "[REDACTED]"),
@@ -72,11 +73,9 @@ def redact_secrets(text: str, settings: Optional[Settings] = None) -> str:
                 if raw and len(raw) >= 4:
                     sanitized = sanitized.replace(raw, "[REDACTED]")
 
-    # Redact configured webhook URLs
-    for url_field in ("discord_webhook_url", "slack_webhook_url", "teams_webhook_url"):
-        url_val = getattr(delivery_settings, url_field, None)
-        if url_val:
-            sanitized = sanitized.replace(str(url_val), "[REDACTED_WEBHOOK_URL]")
+        # Redact configured webhook URLs
+        for url_val in settings.webhook_secret_values():
+            sanitized = sanitized.replace(url_val, "[REDACTED_WEBHOOK_URL]")
 
     # Redact generic credential patterns
     for pattern, replacement in _SECRET_PATTERNS:
@@ -129,15 +128,17 @@ def compute_delivery_status(
 
 
 class DeliveryFactory:
+    """Build webhook delivery services from an explicitly injected Settings object."""
+
     @staticmethod
-    def get_enabled_services() -> List[DeliveryService]:
+    def get_enabled_services(settings: Settings) -> List[DeliveryService]:
         services: List[DeliveryService] = []
-        if delivery_settings.enable_discord and delivery_settings.discord_webhook_url:
-            services.append(DiscordDeliveryService(str(delivery_settings.discord_webhook_url)))
-        if delivery_settings.enable_slack and delivery_settings.slack_webhook_url:
-            services.append(SlackDeliveryService(str(delivery_settings.slack_webhook_url)))
-        if delivery_settings.enable_teams and delivery_settings.teams_webhook_url:
-            services.append(TeamsDeliveryService(str(delivery_settings.teams_webhook_url)))
+        if settings.enable_discord_delivery and settings.discord_webhook_url:
+            services.append(DiscordDeliveryService(settings.discord_webhook_url.get_secret_value()))
+        if settings.enable_slack_delivery and settings.slack_webhook_url:
+            services.append(SlackDeliveryService(settings.slack_webhook_url.get_secret_value()))
+        if settings.enable_teams_delivery and settings.teams_webhook_url:
+            services.append(TeamsDeliveryService(settings.teams_webhook_url.get_secret_value()))
         return services
 
 
@@ -150,7 +151,8 @@ async def distribute_results(
     Always closes all DeliveryService HTTP clients in a finally block, even if a
     delivery raises an unexpected exception.
     """
-    services = DeliveryFactory.get_enabled_services()
+    settings = settings or get_settings()
+    services = DeliveryFactory.get_enabled_services(settings)
     if not services:
         logger.warning("Notification sequence aborted: No delivery services are currently active.")
         return []

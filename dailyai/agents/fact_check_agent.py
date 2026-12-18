@@ -333,7 +333,6 @@ EVALUATION CRITERIA:
         notes = identifier_note(report.identifiers)
         if notes:
             verification.cve_validation_notes = notes
-        report.notes.extend(decision.caveats)
         return verification, report
 
     def _generate_verified_article(

@@ -186,6 +186,10 @@ class Passage(BaseModel):
     text: str
     published_at: Optional[str] = None
     updated_at: Optional[str] = None
+    owner_of: List[str] = Field(
+        default_factory=list,
+        description="Entities whose own domain this is; it is primary only for claims naming one of them",
+    )
 
 
 class PassageJudgement(BaseModel):

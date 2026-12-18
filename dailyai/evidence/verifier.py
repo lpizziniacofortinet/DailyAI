@@ -21,7 +21,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 from dailyai.config import Settings
 from dailyai.evidence.lookups import IdentifierLookup, normalise_cve
 from dailyai.evidence.rules import decide_claim
-from dailyai.evidence.sources import classify_source, registrable_domain
+from dailyai.evidence.sources import classify_source, owned_entities, registrable_domain
 from dailyai.logging_config import get_logger
 from dailyai.models.article import ArticleDraft, RawSourceItem
 from dailyai.models.evidence import (
@@ -33,6 +33,7 @@ from dailyai.models.evidence import (
     EvidenceReport,
     IdentifierCheck,
     Passage,
+    SourceTier,
     Stance,
 )
 from dailyai.services.llm.base import BaseLLMClient
@@ -88,10 +89,20 @@ def extract_claims(draft: ArticleDraft, max_claims: int, key_claims: int) -> Lis
 
 
 def subject_entities(draft: ArticleDraft, claims: List[Claim]) -> List[str]:
-    """Entities named in the claims or headline: a source whose domain *is* one of them
-    is that organisation speaking for itself (primary, labelled as a self-report)."""
-    claim_text = _norm(" ".join(c.text for c in claims) + " " + draft.title)
+    """Entities named in at least one claim. A source whose domain *is* one of them is
+    that organisation speaking for itself, which is primary only for claims naming it."""
+    claim_text = _norm(" ".join(c.text for c in claims))
     return [e for e in draft.entities_mentioned if _norm(e) and _norm(e) in claim_text]
+
+
+def tier_for_claim(passage: Passage, claim: Claim) -> SourceTier:
+    """A self-report is primary only for claims about its owner; otherwise it is an ordinary source."""
+    if not passage.owner_of:
+        return passage.tier
+    claim_text = _norm(claim.text)
+    if any(_norm(entity) in claim_text for entity in passage.owner_of):
+        return SourceTier.PRIMARY
+    return classify_source(passage.url)
 
 
 class EvidenceVerifier:
@@ -122,6 +133,7 @@ class EvidenceVerifier:
             domain=registrable_domain(draft.source_url),
             tier=classify_source(draft.source_url, about_entities=entities),
             origin=EvidenceOrigin.ITEM_SOURCE,
+            owner_of=owned_entities(draft.source_url, entities),
             text=draft.source_excerpt[:3000],
             published_at=draft.published_date,
             updated_at=draft.updated_date,
@@ -161,6 +173,7 @@ class EvidenceVerifier:
                     domain=registrable_domain(item.url),
                     tier=classify_source(item.url, about_entities=entities),
                     origin=EvidenceOrigin.INDEPENDENT_SEARCH,
+                    owner_of=owned_entities(item.url, entities),
                     text=f"{item.title}. {item.snippet}".strip()[:1500],
                     published_at=item.published_at,
                     updated_at=item.updated_at,
@@ -241,6 +254,7 @@ Rules:
         result: ComparisonResult, claims: List[Claim], passages: List[Passage], report: EvidenceReport
     ) -> Dict[str, List[EvidenceRecord]]:
         by_claim: Dict[str, List[EvidenceRecord]] = {c.id: [] for c in claims}
+        claims_by_id = {c.id: c for c in claims}
         by_passage = {p.id: p for p in passages}
         rejected = 0
         for judgement in result.judgements:
@@ -260,7 +274,7 @@ Rules:
                     url=passage.url,
                     publisher=passage.publisher,
                     domain=passage.domain,
-                    tier=passage.tier,
+                    tier=tier_for_claim(passage, claims_by_id[judgement.claim_id]),
                     origin=passage.origin,
                     stance=stance,
                     quote=judgement.quote.strip(),

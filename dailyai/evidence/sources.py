@@ -122,6 +122,12 @@ def _owns_domain(domain: str, entity: str) -> bool:
     return label in candidates
 
 
+def owned_entities(url: str, entities: Iterable[str]) -> list:
+    """Entities whose own domain ``url`` is on (empty for registries and other sites)."""
+    domain = registrable_domain(url)
+    return [e for e in entities if e and _owns_domain(domain, e)]
+
+
 def classify_source(url: str, *, about_entities: Optional[Iterable[str]] = None) -> SourceTier:
     """Tier of a source for claims about ``about_entities``.
 

@@ -22,13 +22,17 @@ This page describes that process (issue #5) and its limits.
 
 | Tier | What counts | Defined in |
 |---|---|---|
-| **Primary** | Registries and standards bodies (cve.org, nist.gov, cisa.gov, 3gpp.org, etsi.org, iso.org, ieee.org, ietf.org, sae.org, arxiv.org …). Also **an organisation speaking for itself**: a source whose domain name *is* the name of an organisation the claims are about (`psirt.contoso.example` for Contoso). | `dailyai/evidence/sources.py` |
+| **Primary** | Registries and standards bodies (cve.org, nist.gov, cisa.gov, 3gpp.org, etsi.org, iso.org, ieee.org, ietf.org, sae.org, arxiv.org …). Also **an organisation speaking for itself**, for claims that name it: a source whose domain name *is* that organisation's name (`psirt.contoso.example` for "Contoso released a patch"). | `dailyai/evidence/sources.py` |
 | **Authoritative secondary** | Established outlets with editorial standards (Reuters, AP, The Register, BleepingComputer, Ars Technica …). | same |
 | **Unverified** | Everything else. Social and user-generated platforms (Reddit, X, Medium, GitHub …) never count towards independent corroboration. | same |
 
-The "speaking for itself" rule compares the registrable domain's own name with
-the organisation's name, so lookalikes such as `contoso-security-update.example`
-or `contoso.attacker.example` do not qualify. Readers see this kind of evidence
+The "speaking for itself" rule is decided **per claim**. The claim must name the
+organisation, and the registrable domain's own name must be that organisation's
+name. So lookalikes such as `contoso-security-update.example` or
+`contoso.attacker.example` do not qualify. An outlet that names itself in a
+headline is the authority on what *it* published, not on the rest of its story:
+"Router Panic published a warning" can be corroborated by Router Panic's own page,
+but "every router can be hijacked" cannot. Readers see this kind of evidence
 labelled **"the organisation's own statement"**: it shows that the organisation
 says so, not that a third party confirms it.
 
@@ -103,6 +107,6 @@ budget like every other call.
 - **Snippets, not full pages.** Passages are the item's source text and search snippets. Full-page retrieval comes with the observation layer (#10), with safe URL fetching.
 - **Independence is domain-based.** Ten sites republishing one press release count as ten domains. Detecting syndication is part of correlation (#12).
 - **The comparison is an LLM judgement.** The quote check proves the quoted words exist in the passage; it does not prove the stance is right. The rules limit the damage: corroboration needs a primary source or two independent ones, and any contradiction is surfaced.
-- **Self-reports are primary for claims about the organisation itself.** That is the right authority for "Contoso released a patch", but it is still the organisation's own word, and it is labelled as such.
+- **Self-reports are primary for claims that name the organisation.** That is the right authority for "Contoso released a patch", but it is still the organisation's own word, and it is labelled as such.
 - **Registries can lag.** A brand-new CVE may have no published record yet. That is a caveat, not a rejection.
 - **The offline demo uses a word-overlap heuristic** in place of the comparison LLM. It exists to show the rules, not to judge real text.

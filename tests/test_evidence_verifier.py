@@ -242,3 +242,26 @@ def test_budget_during_evidence_is_not_approval(test_settings):
     verification, report = agent._verify(draft())
     assert verification.status is VerificationStatus.INSUFFICIENT_EVIDENCE
     assert "budget" in verification.rejection_reason
+
+
+def test_self_report_is_primary_only_for_claims_naming_the_publisher(test_settings):
+    """An outlet naming itself in a headline must not corroborate every claim of its article."""
+    d = draft(
+        title="Router Panic: every home router can be hijacked",
+        facts=["Router Panic published a warning about home routers.", "Every home router can be hijacked remotely."],
+        source_url="https://router-panic.example/warning",
+        source_excerpt="Router Panic published a warning about home routers. Every home router can be hijacked remotely.",
+        original_source_name="Router Panic Blog",
+        entities_mentioned=["Router Panic"],
+    )
+    llm = ScriptedLLM(
+        [
+            j("c1", "p1", "Router Panic published a warning about home routers"),
+            j("c2", "p1", "Every home router can be hijacked remotely"),
+        ]
+    )
+    report = verifier(test_settings, llm, FixedSearch()).assess(d)
+    about_itself, about_routers = report.claims
+    assert about_itself.verdict is ClaimVerdict.CORROBORATED  # it is the authority on what it published
+    assert about_routers.verdict is ClaimVerdict.SINGLE_SOURCE  # but not on routers
+    assert about_routers.evidence[0].tier is SourceTier.UNVERIFIED

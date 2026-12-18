@@ -38,7 +38,7 @@ MOCK_SOURCE_DATA: Dict[DomainType, List[Dict[str, Any]]] = {
         {
             "title": "Halden Institute study: AI coding assistants cite outdated API docs in one answer in five",
             "url": "https://halden-institute.example/papers/stale-docs",
-            "snippet": "Researchers tested four assistants on 2,000 programming questions and found 21% of answers relied on deprecated API documentation. Analysts expect vendors to add version-aware retrieval.",
+            "snippet": "Halden Institute researchers tested four assistants on 2,000 programming questions and found 21% of answers relied on deprecated API documentation. Analysts expect vendors to add version-aware retrieval.",
             "source_name": "Halden Institute",
         },
         {
@@ -90,7 +90,7 @@ MOCK_SOURCE_DATA: Dict[DomainType, List[Dict[str, Any]]] = {
         {
             "title": "Tailspin Mobility completes C-V2X roadside unit trial on a 40 km freight corridor",
             "url": "https://tailspin-mobility.example/news/corridor-trial",
-            "snippet": "The trial connected 18 roadside units and 60 trucks using 3GPP Release 16 sidelink, delivering hazard warnings with a median latency of 12 ms.",
+            "snippet": "Tailspin Mobility's trial connected 18 roadside units and 60 trucks using 3GPP Release 16 sidelink, delivering hazard warnings with a median latency of 12 ms.",
             "source_name": "Tailspin Mobility",
         },
         {

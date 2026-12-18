@@ -165,7 +165,7 @@ def sample_v2x_draft():
             "Tested under 3GPP Release 18 specifications",
         ],
         facts=[
-            "Demonstrated 99.99% packet delivery reliability",
+            "5GAA trials demonstrated 99.99% packet delivery reliability",
         ],
         opinions_or_speculation=[],
         source_url="https://5gaa.org/news/release-18-cv2x-vru-validation",

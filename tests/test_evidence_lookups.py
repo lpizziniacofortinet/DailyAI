@@ -167,3 +167,31 @@ def test_demo_registry_matches_the_demo_items():
 def test_standards_format_and_catalogue_are_separate(name, format_valid, exists):
     check = check_standard(name)
     assert (check.format_valid, check.exists) == (format_valid, exists)
+
+
+@respx.mock
+def test_reset_refetches_registry_data(lookup):
+    """A long-running scheduler must not reuse yesterday's KEV catalogue."""
+    cve_route = respx.get(CVE_API.format(cve_id=CVE)).respond(200, json=PUBLISHED)
+    kev_route = respx.get(KEV_FEED).respond(200, json=KEV)
+    lookup.check_cve(CVE)
+    lookup.reset()
+    lookup.check_cve(CVE)
+    assert (cve_route.call_count, kev_route.call_count) == (2, 2)
+
+
+def test_fact_check_run_resets_the_lookup_cache(test_settings):
+    from dailyai.agents.fact_check_agent import FactCheckAgent
+    from dailyai.evidence.lookups import MockIdentifierLookup
+    from dailyai.services.llm.mock import MockLLMClient
+
+    class CountingLookup(MockIdentifierLookup):
+        resets = 0
+
+        def reset(self):
+            CountingLookup.resets += 1
+
+    agent = FactCheckAgent(settings=test_settings, llm_client=MockLLMClient(), identifier_lookup=CountingLookup())
+    agent.execute([])
+    agent.execute([])
+    assert CountingLookup.resets == 2

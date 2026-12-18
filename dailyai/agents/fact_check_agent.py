@@ -403,6 +403,7 @@ Provide a concise, 1-2 sentence explanation of 'Why this matters' (impact analys
     def _run(self, input_data: List[ArticleDraft]) -> List[VerifiedArticle]:
         """Execute independent verification, filtering, and ranking of all drafts."""
         self.last_rejected_items = []
+        self.identifier_lookup.reset()
         if not input_data:
             self.logger.warning("No drafts received from Agent 1. Returning empty verified list.")
             return []

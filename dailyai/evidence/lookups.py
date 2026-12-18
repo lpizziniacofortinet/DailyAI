@@ -101,6 +101,11 @@ class IdentifierLookup(ABC):
     def check_standard(self, raw: str) -> IdentifierCheck:
         return check_standard(raw)
 
+    def reset(self) -> None:
+        """Forget cached results. Called at the start of every run, so a long-running
+        scheduler never reuses yesterday's CVE records or KEV catalogue."""
+        return None  # stateless implementations have nothing to forget
+
 
 def _malformed(raw_id: str) -> LookupResult:
     return (
@@ -178,6 +183,12 @@ class CveOrgKevLookup(IdentifierLookup):
                 timeout=self.timeout_seconds, headers={"User-Agent": USER_AGENT}, follow_redirects=False
             )
         return self.client
+
+    def reset(self) -> None:
+        self._kev = None
+        self._kev_error = None
+        self._cache = {}
+        self._passage_seq = 0
 
     def _pid(self) -> str:
         self._passage_seq += 1

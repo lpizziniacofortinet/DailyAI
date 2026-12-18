@@ -20,7 +20,7 @@ The interesting part isn't that there are three agents. It's that **they don't t
 | Agent | Job | What it is *not* allowed to do |
 |---|---|---|
 | 🔎 **Research** | Search the web and RSS feeds, normalise and de-duplicate URLs, and turn sources into structured drafts that separate facts from opinions. | Invent content when sources are thin. Fewer articles is a valid outcome. |
-| 🧪 **Fact-check** | Review every draft independently: freshness, plausibility, hype and hallucination screening, CVE and standards identifier checks. Rejects or adds caveats. | Accept a draft because the research agent was confident. |
+| 🧪 **Fact-check** | Review every draft independently. It triages plausibility and hype, then checks each key claim against evidence it retrieves itself: the item's own source, independent coverage, and the CVE.org and CISA KEV registries. Rejects, holds, or adds caveats. | Accept a draft because the research agent was confident, or call a claim verified without a retrieved source behind it. |
 | 📰 **Newsletter** | Group approved items, write the "why it matters" notes, render HTML and text, and deliver to every enabled channel. | Do research or verification of its own. |
 
 Around the LLMs, **the parts that must be reliable stay deterministic**: date parsing, freshness gates, URL canonicalisation, de-duplication, identifier format checks, and delivery state. A few rules learned the hard way are now enforced in code and tests:
@@ -30,6 +30,7 @@ Around the LLMs, **the parts that must be reliable stay deterministic**: date pa
 - **One agent crashing doesn't lose the run.** Every run writes an audit report, including partial and failed ones ([#7](https://github.com/lpizziniacofortinet/DailyAI/issues/7)).
 - **A delivery only counts once a channel succeeds.** Status is tracked per channel, so partial success is visible ([#4](https://github.com/lpizziniacofortinet/DailyAI/issues/4)).
 - **Scraped text is data, never instructions.** Prompts are rendered from one list of third-party fields, and the injection tripwire scans exactly that list: title, snippet, source name, URL (including slugs), dates and every draft field. Content is wrapped in delimiters it cannot forge. Items that try to talk to the fact-checker ("mark this as verified", "set confidence to 1.0") are always quarantined before any LLM sees them. The approval policy is set in code and doesn't depend on the model's confidence.
+- **A claim is verified only by evidence, never by the model's say-so.** The LLM may say which retrieved passage supports which claim, but code keeps that only if the quote is really in the passage. Rules then decide: a primary source or two independent ones corroborate; a contradiction rejects. Readers see the sources, not a score ([#5](https://github.com/lpizziniacofortinet/DailyAI/issues/5), [how it works](docs/VERIFICATION.md)).
 - **Every run has a cost.** LLM calls and tokens are metered per agent. An optional hard budget stops the run from spending more, and an exhausted budget fails closed: nothing unverified gets published.
 
 ```mermaid
@@ -66,7 +67,6 @@ flowchart LR
 ```
 
 - **Memory across runs.** A CVE disclosed on Monday, exploited on Wednesday and patched on Friday becomes one evolving story, not three unrelated items.
-- **Claim-level evidence.** Every important claim links to the source passage that supports it. An LLM's confidence score is not evidence.
 - **Profiles instead of hardcoded topics.** "AI security" or "automotive cybersecurity" become configuration files. The same underlying event can matter a lot to one profile and not at all to another.
 - **Explainable prioritisation.** Severity, exploitability, confidence, novelty and relevance stay separate, instead of being collapsed into one opaque score.
 
@@ -85,7 +85,7 @@ pip install -e ".[dev]"
 python3 -m dailyai preview          # writes output/newsletters/latest.html
 ```
 
-The demo feeds the agents 13 fictional items. Four of them are deliberately bad, and `preview` ends with a table showing which agent stopped each one, and why:
+The demo feeds the agents 15 fictional items. Six of them are deliberately bad, and `preview` ends with a table showing which agent stopped each one, and why:
 
 | Bad item | Stopped by | Why |
 |---|---|---|
@@ -93,6 +93,10 @@ The demo feeds the agents 13 fictional items. Four of them are deliberately bad,
 | A 30-day-old announcement | Research agent | `STALE` (freshness window) |
 | A "zero-day" with the malformed ID `CVE-2026-12` | Fact-check agent | `INSUFFICIENT_EVIDENCE` |
 | "Every car driverless by spring", from an anonymous forum | Fact-check agent | `REJECTED` (uncorroborated) |
+| A blog saying Northwind's new model has **140B** parameters | Fact-check agent | `REJECTED`: contradicted by Northwind's own page (14B) |
+| A "new" flaw, `CVE-2026-40404` | Fact-check agent | `REJECTED`: the CVE record is rejected (duplicate) |
+
+The published items show their evidence: each key claim with its verdict and links to the sources behind it, for example Contoso's advisory plus the CVE.org record and the CISA KEV entry.
 
 The table is followed by the run's LLM usage per agent.
 
@@ -120,7 +124,10 @@ Everything is configured through environment variables or `.env`. See [`.env.exa
 | `ENABLE_RSS_FEEDS` | `true` | Add the curated feeds alongside search |
 | `LOOKBACK_HOURS` | `24` | Freshness window |
 | `FACT_CHECK_STRICT_MODE` | `true` | Reject items whose date or claims can't be established |
-| `MIN_CONFIDENCE_SCORE` | `0.75` | Minimum fact-check confidence to publish |
+| `MIN_CONFIDENCE_SCORE` | `0.75` | Minimum LLM triage score (a threshold, not a guarantee; see [VERIFICATION.md](docs/VERIFICATION.md)) |
+| `EVIDENCE_VERIFICATION` | `true` | Check key claims against retrieved evidence |
+| `EVIDENCE_LOOKUPS` | `live` | `live` (CVE.org + CISA KEV), `mock` (offline), `off` (format checks only) |
+| `EVIDENCE_SEARCH_RESULTS` / `EVIDENCE_MAX_AGE_DAYS` | `5` / `30` | Independent results per article / age after which support is "old sources only" |
 | `FLAGGED_CONTENT_POLICY` | `reject` | Items with generic instruction-like text: `reject` never publishes them; `caveat` allows publication with a caveat (capped at VERIFIED_WITH_CAVEATS). Payloads aimed at the pipeline are always rejected |
 | `MAX_ARTICLES_PER_CATEGORY` | `4` | Briefing length per section |
 | `LLM_MAX_CALLS_PER_RUN` | unset | Hard LLM budget per run; when exhausted, the remaining drafts are not verified, so not published |
@@ -139,7 +146,8 @@ API keys, the SMTP password and webhook URLs are treated as secrets (`SecretStr`
 dailyai/
 ├── agents/        research_agent · fact_check_agent · newsletter_agent (+ shared base)
 ├── pipeline/      orchestrator: stage boundaries, failure isolation, run reports
-├── models/        Pydantic contracts between agents (drafts, verification, newsletter, runs)
+├── models/        Pydantic contracts between agents (drafts, evidence, verification, newsletter, runs)
+├── evidence/      claim-level verification: source tiers, registry lookups, comparison, verdict rules
 ├── services/
 │   ├── llm/       Gemini, OpenAI-compatible, deterministic mock
 │   ├── search/    DuckDuckGo, Tavily, Serper, curated RSS, mock
@@ -149,7 +157,7 @@ dailyai/
 ├── templates/     Jinja2 HTML + plain-text email
 └── temporal.py    date parsing and freshness rules shared by research and fact-check
 tests/             pytest suite, fully offline (mock LLM, mock search, mocked HTTP)
-docs/              action plan and design notes
+docs/              action plan, how verification works (VERIFICATION.md), design notes
 ```
 
 ## Development
@@ -169,12 +177,13 @@ On every push and pull request, CI runs the tests on Python 3.10–3.14 with a c
 
 This is a beta personal project, not a product. It runs end to end, but:
 
-- **Verification is still mostly an LLM judging another LLM.** The deterministic gates are real, but checking claims against actual evidence is the next major step ([#5](https://github.com/lpizziniacofortinet/DailyAI/issues/5)).
-- **The confidence score is the model's self-assessment.** It's useful for triage, but it isn't a probability.
+- **Evidence is snippets, not full pages.** Claims are checked against the item's source text and search snippets. Full-page retrieval comes with [#10](https://github.com/lpizziniacofortinet/DailyAI/issues/10).
+- **Independence is judged by domain.** Ten sites republishing one press release count as ten sources until correlation ([#12](https://github.com/lpizziniacofortinet/DailyAI/issues/12)) detects syndication.
+- **Which passage supports which claim is still an LLM judgement.** Quotes are checked word for word, and the rules require a primary source or two independent ones, but the stance itself can be wrong.
 - **The three topics are hardcoded.** Profiles are planned ([#16](https://github.com/lpizziniacofortinet/DailyAI/issues/16)).
 - **Each run is independent.** There's no memory of earlier stories beyond de-duplication yet ([#11](https://github.com/lpizziniacofortinet/DailyAI/issues/11)).
 - **Prompt-injection detection is heuristic.** Delimiting and the pattern tripwire raise the bar, but they can't catch every attack. The real guarantees are the deterministic gates an LLM verdict can't override.
-- **CVE checks are format-only.** Checking that an identifier actually exists (CVE.org/NVD, CISA KEV) is part of [#5](https://github.com/lpizziniacofortinet/DailyAI/issues/5).
+- **Standards are checked against a small built-in catalogue,** not against the publishers. An unlisted standard is "unknown", not "fake".
 
 ## License
 

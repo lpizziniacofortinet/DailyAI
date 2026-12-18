@@ -64,6 +64,8 @@ def run_command(
         base_cfg["email_enabled"] = email
     if dry_run:
         base_cfg["dry_run"] = True
+    # The offline demo uses the fictional registry that matches its fictional items.
+    base_cfg["evidence_lookups"] = "mock"
     # The preview must never reach real recipients or webhooks, whatever .env says.
     for channel in ("discord", "slack", "teams"):
         base_cfg[f"enable_{channel}_delivery"] = False
@@ -246,6 +248,8 @@ def preview_command():
     base_cfg["enable_rss_feeds"] = False
     base_cfg["email_enabled"] = False
     base_cfg["dry_run"] = True
+    # The offline demo uses the fictional registry that matches its fictional items.
+    base_cfg["evidence_lookups"] = "mock"
     # The preview must never reach real recipients or webhooks, whatever .env says.
     for channel in ("discord", "slack", "teams"):
         base_cfg[f"enable_{channel}_delivery"] = False

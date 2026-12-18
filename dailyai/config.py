@@ -105,6 +105,25 @@ class Settings(BaseSettings):
         le=1.0,
         description="Minimum credibility score required to pass verification",
     )
+    evidence_verification: bool = Field(
+        default=True,
+        description="Check each article's key claims against retrieved evidence (issue #5)",
+    )
+    evidence_lookups: Literal["live", "mock", "off"] = Field(
+        default="live",
+        description="Identifier registry lookups: 'live' (CVE.org, CISA KEV), 'mock' (offline demo), 'off' (format only)",
+    )
+    evidence_max_claims: int = Field(default=4, ge=1, le=10, description="Claims checked per article")
+    evidence_key_claims: int = Field(
+        default=3, ge=1, le=10, description="How many of those claims are key (decide approval)"
+    )
+    evidence_search_results: int = Field(
+        default=5, ge=0, le=20, description="Independent search results gathered per article (0 = none)"
+    )
+    evidence_max_age_days: int = Field(
+        default=30, ge=1, description="Supporting sources older than this make a claim STALE (possibly recycled news)"
+    )
+    evidence_http_timeout_seconds: float = Field(default=10.0, gt=0, description="Timeout for registry lookups")
     flagged_content_policy: Literal["reject", "caveat"] = Field(
         default="reject",
         description=(

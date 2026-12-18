@@ -7,6 +7,7 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 from dailyai.models.article import ArticleDraft, DomainType
+from dailyai.models.evidence import ClaimAssessment, ClaimVerdict, EvidenceRecord, EvidenceReport, SourceTier
 
 
 class VerificationStatus(str, Enum):
@@ -38,7 +39,11 @@ class VerificationResult(BaseModel):
         ...,
         ge=0.0,
         le=1.0,
-        description="Assessed factual reliability score (0.0 to 1.0)",
+        description=(
+            "LLM triage score (0.0 to 1.0): the model's own reading of plausibility, hype and attribution. "
+            "It is not a probability and not evidence; it is only a minimum threshold "
+            "(MIN_CONFIDENCE_SCORE) and a tie-breaker in ranking. See docs/VERIFICATION.md."
+        ),
     )
     claims_checked: List[ClaimCheck] = Field(
         default_factory=list,
@@ -72,7 +77,7 @@ class VerificationResult(BaseModel):
     )
     cross_check_sources: List[str] = Field(
         default_factory=list,
-        description="Additional sources consulted during cross-check",
+        description="Sources the model says it considered (model output, not retrieved evidence)",
     )
 
 
@@ -90,6 +95,10 @@ class VerifiedArticle(BaseModel):
     caveats_and_uncertainty: List[str] = Field(
         default_factory=list,
         description="Explicit warnings or context regarding speculation or early stage claims",
+    )
+    evidence: Optional[EvidenceReport] = Field(
+        default=None,
+        description="Claim-level evidence and verdicts, set by code (never by the model)",
     )
 
     relevance_rank: int = Field(
@@ -109,6 +118,30 @@ class VerifiedArticle(BaseModel):
     @property
     def domain(self) -> DomainType:
         return self.draft.domain
+
+    @property
+    def evidence_summary(self) -> str:
+        return self.evidence.summary if self.evidence else "evidence not checked"
+
+    @property
+    def highlighted_claims(self) -> List[ClaimAssessment]:
+        """Key claims to show readers, corroborated first."""
+        if not self.evidence:
+            return []
+        order = {ClaimVerdict.CORROBORATED: 0}
+        return sorted(self.evidence.key_claims, key=lambda c: order.get(c.verdict, 1))
+
+    @staticmethod
+    def evidence_links(assessment: ClaimAssessment, limit: int = 3) -> List[EvidenceRecord]:
+        """Supporting (or, failing that, contradicting) records to link, primary sources first."""
+        pool = assessment.supporting or assessment.contradicting
+        ranked = sorted(pool, key=lambda e: (e.tier is not SourceTier.PRIMARY, e.tier is not SourceTier.AUTHORITATIVE_SECONDARY))
+        seen, out = set(), []
+        for record in ranked:
+            if record.url not in seen:
+                seen.add(record.url)
+                out.append(record)
+        return out[:limit]
 
     @property
     def source_url(self) -> str:

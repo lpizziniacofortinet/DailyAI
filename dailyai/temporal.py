@@ -69,6 +69,16 @@ class DateEvaluation(BaseModel):
         return False
 
 
+def parse_publication_date(date_str: Optional[str]) -> Optional[datetime]:
+    """Parse a date string to an aware UTC datetime, or None if missing/unparseable."""
+    if date_str is None or not str(date_str).strip():
+        return None
+    try:
+        return _normalize_utc(date_parser.parse(str(date_str).strip()))
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
 def evaluate_publication_date(
     date_str: Optional[str],
     lookback_hours: int,

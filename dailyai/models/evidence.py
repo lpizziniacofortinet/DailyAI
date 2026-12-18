@@ -55,6 +55,17 @@ class EvidenceRecord(BaseModel):
     published_at: Optional[str] = Field(default=None, description="Publication date of the source, if known")
     updated_at: Optional[str] = Field(default=None, description="Last update of the source, if known")
 
+    @property
+    def source_label(self) -> str:
+        """What kind of source this is, in reader terms."""
+        if self.origin is EvidenceOrigin.REGISTRY_LOOKUP:
+            return "official registry"
+        if self.tier is SourceTier.PRIMARY:
+            return "the organisation's own statement" if self.origin is EvidenceOrigin.ITEM_SOURCE else "primary source"
+        if self.tier is SourceTier.AUTHORITATIVE_SECONDARY:
+            return "established outlet"
+        return "other source"
+
 
 class ClaimKind(str, Enum):
     EVENT = "EVENT"  # something happened / was released / was announced
@@ -85,6 +96,16 @@ class ClaimVerdict(str, Enum):
 
 VERIFIED_VERDICTS = frozenset({ClaimVerdict.CORROBORATED})
 
+VERDICT_LABELS = {
+    ClaimVerdict.CORROBORATED: "Corroborated",
+    ClaimVerdict.SINGLE_SOURCE: "Single source",
+    ClaimVerdict.DISPUTED: "Disputed",
+    ClaimVerdict.CONTRADICTED: "Contradicted",
+    ClaimVerdict.UNSUPPORTED: "Not confirmed",
+    ClaimVerdict.STALE: "Old sources only",
+    ClaimVerdict.SOURCE_UNAVAILABLE: "Could not check",
+}
+
 
 class ClaimAssessment(BaseModel):
     """The evidence-based decision for one claim, with its rationale."""
@@ -102,6 +123,10 @@ class ClaimAssessment(BaseModel):
         if self.verdict is ClaimVerdict.CONTRADICTED and not any(e.stance is Stance.CONTRADICTS for e in self.evidence):
             raise ValueError("a claim cannot be CONTRADICTED without at least one contradicting evidence record")
         return self
+
+    @property
+    def verdict_label(self) -> str:
+        return VERDICT_LABELS[self.verdict]
 
     @property
     def supporting(self) -> List[EvidenceRecord]:

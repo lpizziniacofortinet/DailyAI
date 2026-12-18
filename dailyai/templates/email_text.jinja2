@@ -12,7 +12,7 @@ Run ID: {{ id }}
 --------------------------------------------------------------------------------
 {% for article in section.articles %}
 * {{ article.final_headline }}
-  Source: {{ article.original_source_name }}{% if article.published_date %} ({{ article.published_date }}){% endif %} | Verification: {{ "%.0f"|format(article.verification.confidence_score * 100) }}%
+  Source: {{ article.original_source_name }}{% if article.published_date %} ({{ article.published_date }}){% endif %} | Evidence: {{ article.evidence_summary }}
 
   {{ article.final_summary }}
 
@@ -28,6 +28,19 @@ Run ID: {{ id }}
   {{ article.impact_analysis }}
 {% endif %}
 
+{% if article.evidence and article.highlighted_claims %}
+  Evidence for the key claims:
+{% for claim in article.highlighted_claims %}
+  - [{{ claim.verdict_label }}] {{ claim.claim.text }}
+{% for record in article.evidence_links(claim) %}
+      {{ "Supported by" if claim.supporting else "Contradicted by" }} {{ record.publisher }} ({{ record.source_label }}){{ (": " ~ record.url) if record.url|safe_href != "#" else "" }}
+{% endfor %}
+{% endfor %}
+{% for ident in article.evidence.identifiers %}
+  - {{ ident.identifier }}: {{ ident.status_label }}
+{% endfor %}
+
+{% endif %}
 {% if article.caveats_and_uncertainty %}
   [CAVEAT / UNCERTAINTY NOTE]:
 {% for caveat in article.caveats_and_uncertainty %}
@@ -35,7 +48,7 @@ Run ID: {{ id }}
 {% endfor %}
 {% endif %}
 
-  Direct Source URL: {{ article.source_url }}
+  Direct Source URL: {{ article.source_url|safe_href }}
 
 {% endfor %}
 {% endif %}
@@ -43,5 +56,6 @@ Run ID: {{ id }}
 
 ================================================================================
 Generated automatically by DailyAI Pipeline.
-Items were checked by the DailyAI fact-check agent. Read the caveats and the linked sources.
+Key claims were checked against retrieved sources; each verdict lists the sources behind it.
+DailyAI shows what a claim rests on, not whether it is true. See docs/VERIFICATION.md.
 ================================================================================

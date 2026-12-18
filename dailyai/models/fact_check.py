@@ -121,7 +121,7 @@ class VerifiedArticle(BaseModel):
 
     @property
     def evidence_summary(self) -> str:
-        return self.evidence.summary if self.evidence else "evidence not checked"
+        return self.evidence.summary if self.evidence else "not checked"
 
     @property
     def highlighted_claims(self) -> List[ClaimAssessment]:

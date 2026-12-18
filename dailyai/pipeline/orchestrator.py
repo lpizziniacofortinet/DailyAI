@@ -349,6 +349,14 @@ class PipelineOrchestrator:
         duration_seconds: float,
         domain_breakdown: Dict[DomainType, int],
     ) -> Dict[str, Any]:
+        key_claims = [
+            claim
+            for section in newsletter.sections
+            for article in section.articles
+            if article.evidence is not None
+            for claim in article.evidence.key_claims
+        ]
+        corroborated = sum(1 for c in key_claims if c.verdict.value == "CORROBORATED")
         return {
             "title": newsletter.title,
             "content": (
@@ -357,6 +365,7 @@ class PipelineOrchestrator:
             ),
             "metadata": {
                 "Run ID": run_id,
+                "Key claims corroborated": f"{corroborated}/{len(key_claims)}",
                 "Duration": f"{duration_seconds}s",
                 "AI Articles": domain_breakdown[DomainType.AI],
                 "Cyber Articles": domain_breakdown[DomainType.CYBERSECURITY],

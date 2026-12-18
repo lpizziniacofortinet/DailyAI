@@ -138,6 +138,33 @@
     .impact-label {
       font-weight: 700;
     }
+    .evidence-box {
+      text-align: left;
+      margin: 12px 0;
+      padding: 10px 12px;
+      background: #f6f8fb;
+      border-left: 3px solid #4a6fa5;
+      font-size: 13px;
+      color: #333333;
+    }
+    .evidence-title { font-weight: bold; margin-bottom: 6px; }
+    .evidence-list { margin: 0; padding-left: 18px; }
+    .evidence-list li { margin-bottom: 6px; }
+    .evidence-links { font-size: 12px; color: #555555; margin-top: 2px; }
+    .evidence-kind { color: #777777; }
+    .evidence-ids { font-size: 12px; color: #555555; margin-top: 6px; }
+    .verdict {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: bold;
+      color: #ffffff;
+      background: #8a8a8a;
+    }
+    .verdict-corroborated { background: #2e7d32; }
+    .verdict-contradicted { background: #c62828; }
+    .verdict-disputed, .verdict-single_source { background: #ef6c00; }
     .caveat-box {
       background-color: #fffbeb;
       border-left: 3px solid #f59e0b;
@@ -221,7 +248,7 @@
                     <div class="article-card">
                       <div class="article-header">
                         <h3 class="article-title">
-                          <a href="{{ article.source_url }}" target="_blank" rel="noopener noreferrer">
+                          <a href="{{ article.source_url|safe_href }}" target="_blank" rel="noopener noreferrer">
                             {{ article.final_headline }}
                           </a>
                         </h3>
@@ -230,7 +257,7 @@
                           {% if article.published_date %}
                             &bull; Published: {{ article.published_date }}
                           {% endif %}
-                          &bull; Verification Score: <strong>{{ "%.0f"|format(article.verification.confidence_score * 100) }}%</strong>
+                          &bull; Evidence: <strong>{{ article.evidence_summary }}</strong>
                         </div>
                       </div>
 
@@ -249,6 +276,37 @@
                       {% if article.impact_analysis %}
                         <div class="impact-box">
                           <span class="impact-label">Why it matters:</span> {{ article.impact_analysis }}
+                        </div>
+                      {% endif %}
+
+                      {% if article.evidence and article.highlighted_claims %}
+                        <div class="evidence-box">
+                          <div class="evidence-title">Evidence for the key claims</div>
+                          <ul class="evidence-list">
+                            {% for claim in article.highlighted_claims %}
+                              <li>
+                                <span class="verdict verdict-{{ claim.verdict.value|lower }}">{{ claim.verdict_label }}</span>
+                                {{ claim.claim.text }}
+                                {% set links = article.evidence_links(claim) %}
+                                {% if links %}
+                                  <div class="evidence-links">
+                                    {% if claim.supporting %}Supported by{% else %}Contradicted by{% endif %}:
+                                    {% for record in links %}
+                                      <a href="{{ record.url|safe_href }}" target="_blank" rel="noopener noreferrer">{{ record.publisher }}</a>
+                                      <span class="evidence-kind">({{ record.source_label }})</span>{% if not loop.last %} &middot; {% endif %}
+                                    {% endfor %}
+                                  </div>
+                                {% endif %}
+                              </li>
+                            {% endfor %}
+                          </ul>
+                          {% if article.evidence.identifiers %}
+                            <div class="evidence-ids">
+                              {% for ident in article.evidence.identifiers %}
+                                {{ ident.identifier }}: {{ ident.status_label }}{% if not loop.last %} &middot; {% endif %}
+                              {% endfor %}
+                            </div>
+                          {% endif %}
                         </div>
                       {% endif %}
 
@@ -273,7 +331,7 @@
                             <span class="tag-badge">{{ entity }}</span>
                           {% endfor %}
                         </div>
-                        <a href="{{ article.source_url }}" target="_blank" rel="noopener noreferrer" class="read-more-link">
+                        <a href="{{ article.source_url|safe_href }}" target="_blank" rel="noopener noreferrer" class="read-more-link">
                           Read Original Source &rarr;
                         </a>
                       </div>

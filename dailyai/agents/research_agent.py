@@ -245,7 +245,10 @@ YOUR OBJECTIVES:
 2. Extract the actual publication date in YYYY-MM-DD format (dates up to {today_str} in {now.year} are contemporary).
 3. Produce a clear, highly factual, concise summary of the recent development (2-3 sentences).
 4. Extract 2-4 key highlight bullet points.
-5. Extract explicit factual assertions (e.g., benchmark numbers, CVE numbers, standards, releases).
+5. Extract explicit factual assertions into 'facts', most important first. Each fact must be ONE atomic,
+   checkable claim that names its subject (e.g. "Contoso released fixed firmware for CVE-2026-1234", not
+   "It was fixed"), with any figures, dates and identifiers exactly as stated in the source.
+5b. List in 'entities_mentioned' the organisations, products and projects the item is about.
 6. Explicitly isolate any speculative claims, marketing hype, or unverified opinions into 'opinions_or_speculation'.
 7. Extract relevant CVE identifiers (if security related) and technical standards (e.g. 3GPP Rel-18, ISO 26262, NIST FIPS).
 8. Do not invent or hallucinate any facts not substantiated by the source text.
@@ -271,6 +274,7 @@ YOUR OBJECTIVES:
             draft.source_url = raw_item.url
             # Deterministic fields are never taken from the LLM.
             draft.injection_markers = list(raw_item.injection_markers)
+            draft.source_excerpt = raw_item.snippet
             if not draft.original_source_name or draft.original_source_name == "Unknown":
                 draft.original_source_name = raw_item.source_name
             if raw_item.updated_at and not draft.updated_date:
@@ -311,6 +315,7 @@ YOUR OBJECTIVES:
                 event_date=raw_item.event_date,
                 date_unverified=raw_item.date_unverified,
                 injection_markers=list(raw_item.injection_markers),
+                source_excerpt=raw_item.snippet,
                 synthesis_degraded=True,
                 degradation_reason=reason,
                 relevance_score=0.75,

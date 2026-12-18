@@ -79,6 +79,10 @@ class ArticleDraft(BaseModel):
         default_factory=list,
         description="Instruction-like phrases detected in third-party content (set deterministically, not by the LLM)",
     )
+    source_excerpt: Optional[str] = Field(
+        default=None,
+        description="Raw text retrieved from the item's own source (set by code, never by the LLM); used as evidence",
+    )
     synthesis_degraded: bool = Field(
         default=False,
         description="True when LLM synthesis failed and the draft was built directly from the raw item",

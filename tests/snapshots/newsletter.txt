@@ -9,7 +9,7 @@ Run ID: nl-snapshot
 🤖 ARTIFICIAL INTELLIGENCE
 --------------------------------------------------------------------------------
 * Northwind Labs releases open-weight 14B reasoning model
-  Source: Northwind Labs Blog (2026-11-30) | Verification: 90%
+  Source: Northwind Labs Blog (2026-11-30) | Evidence: not checked
 
   Weights, recipe and evaluation code are public.
 
@@ -23,7 +23,7 @@ Run ID: nl-snapshot
   Direct Source URL: https://northwind-labs.example/blog/nw-reason-14b
 
 * Study: assistants cite outdated API docs <script>alert(1)</script>
-  Source: Halden Institute (2026-11-30) | Verification: 90%
+  Source: Halden Institute (2026-11-30) | Evidence: not checked
 
   21% of answers relied on deprecated documentation & old examples.
 
@@ -42,7 +42,7 @@ Run ID: nl-snapshot
 🔐 CYBERSECURITY
 --------------------------------------------------------------------------------
 * Contoso patches exploited VPN authentication bypass (CVE-2026-31337)
-  Source: Contoso PSIRT (2026-11-30) | Verification: 90%
+  Source: Contoso PSIRT (2026-11-30) | Evidence: 1 of 2 key claims corroborated
 
   Fixed firmware is available; limited exploitation confirmed.
 
@@ -52,6 +52,14 @@ Run ID: nl-snapshot
   Why It Matters:
   Why it matters for cybersecurity: fixed snapshot text.
 
+  Evidence for the key claims:
+  - [Corroborated] Contoso released fixed firmware for CVE-2026-31337.
+      Supported by Contoso PSIRT (the organisation's own statement): https://psirt.contoso.example/advisories/CVE-2026-31337
+      Supported by CVE Program (cve.org) (official registry): https://www.cve.org/CVERecord?id=CVE-2026-31337
+  - [Single source] Exploitation began two weeks ago.
+      Supported by Shady Wire (other source)
+  - CVE-2026-31337: exists, in CISA KEV
+
 
   Direct Source URL: https://psirt.contoso.example/advisories/CVE-2026-31337
 
@@ -59,7 +67,7 @@ Run ID: nl-snapshot
 🚗 V2X & AUTOMOTIVE TECHNOLOGY
 --------------------------------------------------------------------------------
 * Tailspin Mobility completes C-V2X roadside unit corridor trial
-  Source: Tailspin Mobility (2026-11-30) | Verification: 90%
+  Source: Tailspin Mobility (2026-11-30) | Evidence: not checked
 
   18 roadside units and 60 trucks using 3GPP Release 16 sidelink.
 
@@ -75,5 +83,6 @@ Run ID: nl-snapshot
 
 ================================================================================
 Generated automatically by DailyAI Pipeline.
-Items were checked by the DailyAI fact-check agent. Read the caveats and the linked sources.
+Key claims were checked against retrieved sources; each verdict lists the sources behind it.
+DailyAI shows what a claim rests on, not whether it is true. See docs/VERIFICATION.md.
 ================================================================================

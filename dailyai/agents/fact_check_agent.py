@@ -1,10 +1,14 @@
 import re
 from datetime import timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from dailyai.agents.base import BaseAgent
 from dailyai.config import Settings, get_settings
+from dailyai.evidence.lookups import CVE_ID_RE, IdentifierLookup, get_identifier_lookup, normalise_cve
+from dailyai.evidence.rules import decide_article, stricter
+from dailyai.evidence.verifier import EvidenceVerifier, identifier_note
 from dailyai.models.article import ArticleDraft, DomainType
+from dailyai.models.evidence import ClaimVerdict, EvidenceReport, SourceTier
 from dailyai.models.fact_check import (
     ClaimCheck,
     VerificationResult,
@@ -32,11 +36,23 @@ from dailyai.untrusted import (
     wrap_untrusted,
 )
 
-CVE_REGEX = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
+# Official CVE ID syntax (4-19 digits); see dailyai.evidence.lookups.CVE_ID_RE.
+CVE_REGEX = re.compile(r"CVE-\d{4}-\d{4,19}", re.IGNORECASE)
 STANDARD_REGEX = re.compile(
     r"\b(3GPP\s+Rel(?:ease)?\s*\d+|IEEE\s+802\.\d+[a-z]*|ISO(?:/SAE)?\s+\d+|NIST\s+SP\s+\d+|FIPS\s+\d+)\b",
     re.IGNORECASE,
 )
+
+
+def _ranking_key(article: VerifiedArticle) -> Tuple[float, int, float]:
+    report = article.evidence
+    if report is not None and report.key_claims:
+        corroborated = report.count(ClaimVerdict.CORROBORATED) / len(report.key_claims)
+        primary = int(any(e.tier is SourceTier.PRIMARY for c in report.key_claims for e in c.supporting))
+    else:
+        corroborated, primary = 0.0, 0
+    triage = article.verification.confidence_score * 0.6 + article.verification.quality_score * 0.4
+    return corroborated, primary, triage
 
 
 class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
@@ -48,6 +64,7 @@ class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
         llm_client: Optional[BaseLLMClient] = None,
         search_engine: Optional[BaseSearchEngine] = None,
         clock: Optional[Clock] = None,
+        identifier_lookup: Optional[IdentifierLookup] = None,
     ):
         super().__init__(name="Agent 2 — Fact-Checking & Quality Gate")
         self.settings = settings or get_settings()
@@ -55,6 +72,16 @@ class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
         self.search_engine = search_engine or get_search_engine(self.settings)
         self._now: Clock = clock or utc_now
         self.last_rejected_items: List[Dict[str, Any]] = []
+        self.identifier_lookup = identifier_lookup or get_identifier_lookup(
+            self.settings.evidence_lookups, self.settings.evidence_http_timeout_seconds
+        )
+        self.evidence_verifier = EvidenceVerifier(
+            settings=self.settings,
+            llm=self.llm,
+            search_engine=self.search_engine,
+            lookup=self.identifier_lookup,
+            clock=self._now,
+        )
 
     def _validate_technical_identifiers(self, draft: ArticleDraft) -> Dict[str, Optional[str]]:
         """Validate format of CVEs and technical standards."""
@@ -161,7 +188,7 @@ class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
             )
 
         # 4. Identifier format gate: a malformed CVE ID is a fabricated or garbled identifier.
-        malformed_cves = [c for c in draft.cve_identifiers if not CVE_REGEX.fullmatch(c.strip())]
+        malformed_cves = [c for c in draft.cve_identifiers if not CVE_ID_RE.fullmatch(normalise_cve(c))]
         if malformed_cves and self.settings.fact_check_strict_mode:
             return VerificationResult(
                 status=VerificationStatus.INSUFFICIENT_EVIDENCE,
@@ -172,7 +199,7 @@ class FactCheckAgent(BaseAgent[List[ArticleDraft], List[VerifiedArticle]]):
                 cve_validation_notes=f"Malformed CVE identifier(s): {', '.join(malformed_cves)}",
                 rejection_reason=(
                     f"Malformed CVE identifier(s) {', '.join(malformed_cves)}: expected CVE-YYYY-NNNN "
-                    "(4-7 digits). The identifier cannot be checked, so the item is not approved."
+                    "(4-19 digits). The identifier cannot be checked, so the item is not approved."
                 ),
                 quality_score=0.0,
                 cross_check_sources=[],
@@ -280,10 +307,39 @@ EVALUATION CRITERIA:
                 cross_check_sources=[],
             )
 
+    def _verify(self, draft: ArticleDraft) -> Tuple[VerificationResult, Optional[EvidenceReport]]:
+        """Deterministic gates and LLM triage, then claim-level evidence (issue #5).
+
+        Evidence is gathered only for drafts the triage would accept, and its decision
+        can only make the status stricter, never looser.
+        """
+        verification = self._cross_check_and_verify(draft)
+        if not self.settings.evidence_verification:
+            return verification, None
+        if verification.status not in (VerificationStatus.VERIFIED, VerificationStatus.VERIFIED_WITH_CAVEATS):
+            return verification, None
+
+        try:
+            report = self.evidence_verifier.assess(draft)
+        except LLMBudgetExceededError as e:
+            verification.status = VerificationStatus.INSUFFICIENT_EVIDENCE
+            verification.rejection_reason = f"Evidence not checked: {e}. Unverified drafts are never approved."
+            return verification, None
+
+        decision = decide_article(report, strict=self.settings.fact_check_strict_mode)
+        verification.status = stricter(verification.status, decision.status)
+        if decision.reasons:
+            verification.rejection_reason = " ".join(decision.reasons)
+        notes = identifier_note(report.identifiers)
+        if notes:
+            verification.cve_validation_notes = notes
+        return verification, report
+
     def _generate_verified_article(
         self,
         draft: ArticleDraft,
         verification: VerificationResult,
+        evidence: Optional[EvidenceReport] = None,
     ) -> VerifiedArticle:
         """Create verified article with polished headline and impact analysis."""
         # Clean headline and remove sensationalism if any
@@ -301,6 +357,8 @@ EVALUATION CRITERIA:
                 "Caveat: source text contains instruction-like phrases "
                 f"({', '.join(draft.injection_markers)}); it was treated as data only."
             )
+        if evidence is not None:
+            caveats.extend(c for c in decide_article(evidence, strict=self.settings.fact_check_strict_mode).caveats)
 
         # Impact analysis synthesis
         item_block = wrap_untrusted(
@@ -337,12 +395,14 @@ Provide a concise, 1-2 sentence explanation of 'Why this matters' (impact analys
             final_summary=draft.summary,
             impact_analysis=impact_analysis,
             caveats_and_uncertainty=caveats,
+            evidence=evidence,
             is_approved=is_approved,
         )
 
     def _run(self, input_data: List[ArticleDraft]) -> List[VerifiedArticle]:
         """Execute independent verification, filtering, and ranking of all drafts."""
         self.last_rejected_items = []
+        self.identifier_lookup.reset()
         if not input_data:
             self.logger.warning("No drafts received from Agent 1. Returning empty verified list.")
             return []
@@ -353,14 +413,14 @@ Provide a concise, 1-2 sentence explanation of 'Why this matters' (impact analys
 
         for draft in input_data:
             self.logger.info(f"Fact-checking draft: '{draft.title}' ({draft.domain.value})")
-            verification = self._cross_check_and_verify(draft)
-            verified_article = self._generate_verified_article(draft, verification)
+            verification, evidence = self._verify(draft)
+            verified_article = self._generate_verified_article(draft, verification, evidence)
 
             if verified_article.is_approved:
                 approved_count += 1
                 verified_articles.append(verified_article)
                 self.logger.info(
-                    f"✓ APPROVED: '{draft.title}' (Confidence: {verification.confidence_score:.2f}, Status: {verification.status.value})"
+                    f"✓ APPROVED: '{draft.title}' ({verified_article.evidence_summary}; status {verification.status.value})"
                 )
             else:
                 rejected_count += 1
@@ -386,11 +446,9 @@ Provide a concise, 1-2 sentence explanation of 'Why this matters' (impact analys
 
         for domain in domains:
             domain_articles = [a for a in verified_articles if a.domain == domain]
-            # Sort by composite score (confidence_score * 0.6 + quality_score * 0.4) descending
-            domain_articles.sort(
-                key=lambda a: (a.verification.confidence_score * 0.6 + a.verification.quality_score * 0.4),
-                reverse=True,
-            )
+            # Evidence first: share of key claims corroborated, then primary-source backing,
+            # then the LLM triage scores only as a tie-breaker (see docs/VERIFICATION.md).
+            domain_articles.sort(key=_ranking_key, reverse=True)
 
             # Assign priority ranks
             for rank_idx, article in enumerate(domain_articles, start=1):

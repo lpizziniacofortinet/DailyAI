@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Type, TypeVar
+from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar
 
 from pydantic import BaseModel
 
@@ -86,6 +86,9 @@ class MockLLMClient(BaseLLMClient):
         if "verification" in schema_name:
             return response_model.model_validate(self._mock_verification(region, region_lower))
 
+        if "comparison" in schema_name:
+            return response_model.model_validate(self._mock_comparison(region))
+
         # Generic fallback for any other Pydantic schema
         try:
             return response_model.model_construct()
@@ -139,7 +142,7 @@ class MockLLMClient(BaseLLMClient):
             "original_source_url": source_url,
             "published_date": reported_date or datetime.now(timezone.utc).date().isoformat(),
             "relevance_score": 0.85,
-            "entities_mentioned": [source_name],
+            "entities_mentioned": [source_name, *re.findall(r"[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*", title)],
             "cve_identifiers": sorted(set(re.findall(r"CVE-\d{4}-\d+", region, flags=re.IGNORECASE))),
             "standards_mentioned": sorted(
                 set(re.findall(r"3GPP Release \d+|ISO(?:/SAE)? \d+|NIST SP \d+|FIPS \d+", region))
@@ -151,7 +154,9 @@ class MockLLMClient(BaseLLMClient):
             trigger in region_lower
             for trigger in ("test_reject", "bogus_unsupported_claim", "cannot be independently confirmed")
         )
-        is_caveat = any(trigger in region_lower for trigger in ("early stage", "speculat", "rumor", "expect"))
+        # Ignore the prompt's own field labels (e.g. "SPECULATION / OPINIONS FLAGGED"); judge content only.
+        content_lower = region_lower.replace("speculation / opinions flagged", "")
+        is_caveat = any(trigger in content_lower for trigger in ("early stage", "speculat", "rumor", "expect"))
 
         if is_rejected:
             status, conf = "REJECTED", 0.25
@@ -191,3 +196,68 @@ class MockLLMClient(BaseLLMClient):
             "quality_score": 0.85,
             "cross_check_sources": [source_url] if source_url else [],
         }
+
+    # ------------------------------------------------------------ evidence comparison
+    _STOP = frozenset(
+        "this that with from have their they were been into over after says said also about which "
+        "will would could than then them when what there these those more most just only very".split()
+    )
+
+    @classmethod
+    def _words(cls, text: str) -> set:
+        return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= 4 and w not in cls._STOP}
+
+    @staticmethod
+    def _figures(text: str) -> set:
+        text = re.sub(r"CVE-\d{4}-\d+", " ", text, flags=re.IGNORECASE)
+        numbers = {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
+        return {n for n in numbers if not re.fullmatch(r"(19|20)\d\d", n)}  # ignore years
+
+    def _mock_comparison(self, region: str) -> Dict[str, Any]:
+        """Deterministic stand-in for semantic comparison.
+
+        A passage relates to a claim when they share at least half of the claim's
+        content words. A related passage CONTRADICTS when both state figures and
+        none match; otherwise it SUPPORTS. The quote is the passage's most related
+        sentence, copied verbatim.
+        """
+        claims: List[Tuple[str, str]] = []
+        passages: List[Tuple[str, List[str]]] = []
+        current: Optional[List[str]] = None
+        for line in region.split("\n"):
+            claim_match = re.match(r"^\[(c\d+)\] (.+)$", line)
+            passage_match = re.match(r"^\[(p\d+)\] ", line)
+            if claim_match:
+                claims.append((claim_match.group(1), claim_match.group(2)))
+                current = None
+            elif passage_match:
+                current = []
+                passages.append((passage_match.group(1), current))
+            elif current is not None and line.strip():
+                current.append(line)
+
+        judgements = []
+        for claim_id, claim_text in claims:
+            claim_words = self._words(claim_text)
+            if not claim_words:
+                continue
+            for passage_id, lines in passages:
+                text = " ".join(lines)
+                if len(claim_words & self._words(text)) / len(claim_words) < 0.5:
+                    continue
+                sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if len(x) >= 15]
+                if not sentences:
+                    continue
+                quote = max(sentences, key=lambda x: len(claim_words & self._words(x)))
+                claim_figures, passage_figures = self._figures(claim_text), self._figures(text)
+                contradicts = bool(claim_figures and passage_figures and claim_figures.isdisjoint(passage_figures))
+                judgements.append(
+                    {
+                        "claim_id": claim_id,
+                        "passage_id": passage_id,
+                        "stance": "CONTRADICTS" if contradicts else "SUPPORTS",
+                        "quote": quote,
+                    }
+                )
+        return {"judgements": judgements}
+

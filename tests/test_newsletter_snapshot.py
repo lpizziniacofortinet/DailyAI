@@ -11,6 +11,7 @@ Review the diff of tests/snapshots/ before committing a refresh.
 """
 
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,6 +19,18 @@ import pytest
 
 from dailyai.agents.newsletter_agent import NewsletterAgent
 from dailyai.models.article import ArticleDraft, DomainType
+from dailyai.models.evidence import (
+    Claim,
+    ClaimAssessment,
+    ClaimVerdict,
+    EvidenceOrigin,
+    EvidenceRecord,
+    EvidenceReport,
+    IdentifierCheck,
+    IdentifierKind,
+    SourceTier,
+    Stance,
+)
 from dailyai.models.fact_check import VerificationResult, VerificationStatus, VerifiedArticle
 from dailyai.services.llm.mock import MockLLMClient
 
@@ -25,7 +38,44 @@ SNAPSHOT_DIR = Path(__file__).parent / "snapshots"
 FIXED_TIME = datetime(2026, 11, 30, 8, 0, tzinfo=timezone.utc)
 
 
-def _article(domain, rank, title, summary, *, source, url, cves=(), standards=(), caveats=(), status=None):
+def _record(url, publisher, domain, tier, origin, quote, stance=Stance.SUPPORTS):
+    return EvidenceRecord(
+        url=url, publisher=publisher, domain=domain, tier=tier, origin=origin, stance=stance, quote=quote,
+        retrieved_at=FIXED_TIME, published_at="2026-11-30",
+    )
+
+
+CONTOSO_EVIDENCE = EvidenceReport(
+    claims=[
+        ClaimAssessment(
+            claim=Claim(id="c1", text="Contoso released fixed firmware for CVE-2026-31337."),
+            verdict=ClaimVerdict.CORROBORATED,
+            evidence=[
+                _record("https://psirt.contoso.example/advisories/CVE-2026-31337", "Contoso PSIRT", "contoso.example",
+                        SourceTier.PRIMARY, EvidenceOrigin.ITEM_SOURCE, "released fixed firmware for CVE-2026-31337"),
+                _record("https://www.cve.org/CVERecord?id=CVE-2026-31337", "CVE Program (cve.org)", "cve.org",
+                        SourceTier.PRIMARY, EvidenceOrigin.REGISTRY_LOOKUP, "Fixed firmware is available"),
+            ],
+            rationale="Supported by a primary source.",
+        ),
+        ClaimAssessment(
+            claim=Claim(id="c2", text="Exploitation began two weeks ago."),
+            verdict=ClaimVerdict.SINGLE_SOURCE,
+            evidence=[
+                _record("javascript:alert(1)", "Shady Wire", "shady.example", SourceTier.UNVERIFIED,
+                        EvidenceOrigin.INDEPENDENT_SEARCH, "exploitation began two weeks ago"),
+            ],
+            rationale="Reported by one non-primary source only (Shady Wire).",
+        ),
+    ],
+    identifiers=[
+        IdentifierCheck(identifier="CVE-2026-31337", kind=IdentifierKind.CVE, format_valid=True, exists=True,
+                        registry_state="PUBLISHED", in_kev=True),
+    ],
+)
+
+
+def _article(domain, rank, title, summary, *, source, url, cves=(), standards=(), caveats=(), status=None, evidence=None):
     draft = ArticleDraft(
         id=f"draft-{domain.value}-{rank}",
         domain=domain,
@@ -53,6 +103,7 @@ def _article(domain, rank, title, summary, *, source, url, cves=(), standards=()
         impact_analysis=f"Why it matters for {domain.value}: fixed snapshot text.",
         caveats_and_uncertainty=list(caveats),
         relevance_rank=rank,
+        evidence=evidence,
         is_approved=True,
         verification_timestamp=FIXED_TIME,
     )
@@ -79,6 +130,7 @@ ARTICLES = [
         "Fixed firmware is available; limited exploitation confirmed.",
         source="Contoso PSIRT", url="https://psirt.contoso.example/advisories/CVE-2026-31337",
         cves=["CVE-2026-31337"],
+        evidence=CONTOSO_EVIDENCE,
     ),
     _article(
         DomainType.V2X, 1,
@@ -136,3 +188,25 @@ def test_plain_text_is_not_html_escaped(rendered):
     text = rendered[1]
     assert "&amp;" not in text and "&lt;" not in text
     assert "deprecated documentation & old examples" in text
+
+
+def test_no_numeric_score_is_presented_as_a_guarantee(rendered):
+    html, text = rendered
+    assert "Verification Score" not in html and "Verification:" not in text
+    source_lines = [line for line in text.splitlines() if line.strip().startswith("Source:")]
+    assert source_lines and not any(re.search(r"\d+%", line) for line in source_lines)
+
+
+def test_evidence_links_support_the_key_claims(rendered):
+    html, text = rendered
+    assert "1 of 2 key claims corroborated" in html
+    assert 'href="https://www.cve.org/CVERecord?id=CVE-2026-31337"' in html
+    assert "(official registry)" in html and "(the organisation&#39;s own statement)" in html
+    assert "CVE-2026-31337: exists, in CISA KEV" in text
+    assert "Evidence: not checked" in text  # articles without evidence say so plainly
+
+
+def test_untrusted_evidence_links_cannot_inject_javascript(rendered):
+    html, text = rendered
+    assert "javascript:" not in html and "javascript:" not in text
+    assert 'href="#"' in html

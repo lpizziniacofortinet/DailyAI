@@ -208,7 +208,8 @@ Evaluation of LLM-dependent steps:
 6. **#11:** map current article, fact-check, pipeline and SQLite models to the domain objects. Write down the model, the minimal taxonomy and profile schema, and the migration approach before implementing persistence.
 7. Implement the smallest useful persistent model and repository interfaces; do not attempt all target entities in one oversized change.
 8. Adapt the existing pipeline incrementally so current research results can be represented in the new model.
-9. Move to **#10 and #5**, including the remaining untrusted-content rules, once the observation, claim, and evidence contracts are clear.
+9. ~~**#5** first version: claim-level evidence with deterministic verdicts, CVE.org/CISA KEV lookups, evidence links in the newsletter (see [VERIFICATION.md](VERIFICATION.md)).~~ Done ahead of #11, inside the current pipeline. Evidence records are stored with each article in the run archive; moving them into the knowledge store is part of #11, and full-page evidence is part of #10.
+10. Move to **#10**, including the remaining untrusted-content rules (safe URL fetching).
 
 Do not create more issues for work already represented by #5–#16. Work that has no dedicated issue (taxonomy, profile schema, discovery modes, untrusted-content handling, cost tracking, LLM evaluation, newsletter snapshots) is tracked as a checklist on #16. Update issues as implementation progresses, and close them only when their acceptance criteria are implemented and verified.
 

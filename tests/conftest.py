@@ -15,6 +15,12 @@ from dailyai.services.search.mock import MockSearchEngine
 from dailyai.services.storage.sqlite import SQLiteDeduplicationStore
 
 
+@pytest.fixture(autouse=True)
+def _offline_evidence_lookups(monkeypatch):
+    """Tests never contact CVE.org or CISA: any Settings() built during a test uses the offline registry."""
+    monkeypatch.setenv("EVIDENCE_LOOKUPS", "mock")
+
+
 @pytest.fixture
 def temp_db_path():
     """Create a temporary SQLite database file path."""
@@ -40,6 +46,7 @@ def test_settings(temp_db_path, temp_output_dir):
     """Provide isolated test Settings instance."""
     settings = Settings(
         _env_file=None,  # never let a developer's local .env leak into tests
+        evidence_lookups="mock",
         llm_provider="mock",
         search_provider="mock",
         gemini_api_key=SecretStr("test-gemini-key"),
@@ -111,6 +118,7 @@ def sample_draft():
         ],
         opinions_or_speculation=[],
         source_url="https://arxiv.org/abs/2608.10982",
+        source_excerpt="The model was benchmarked against standardized reasoning suites and its weights are open.",
         original_source_name="arXiv",
         published_date=datetime.now(timezone.utc).date().isoformat(),
         relevance_score=0.95,
@@ -135,6 +143,7 @@ def sample_cyber_draft():
         ],
         opinions_or_speculation=[],
         source_url="https://www.cisa.gov/news-events/cybersecurity-advisories/aa26-229a",
+        source_excerpt="The flaw was assigned CVSS score of 9.8 and is actively exploited in the wild.",
         original_source_name="CISA Advisories",
         published_date=datetime.now(timezone.utc).date().isoformat(),
         relevance_score=0.98,
@@ -156,10 +165,11 @@ def sample_v2x_draft():
             "Tested under 3GPP Release 18 specifications",
         ],
         facts=[
-            "Demonstrated 99.99% packet delivery reliability",
+            "5GAA trials demonstrated 99.99% packet delivery reliability",
         ],
         opinions_or_speculation=[],
         source_url="https://5gaa.org/news/release-18-cv2x-vru-validation",
+        source_excerpt="5GAA trials demonstrated 99.99% packet delivery reliability for pedestrian alerts.",
         original_source_name="5GAA",
         published_date=datetime.now(timezone.utc).date().isoformat(),
         relevance_score=0.92,
